@@ -9,6 +9,8 @@
   import AskAi from './parts/AskAi.svelte';
   import Logo from './parts/Logo.svelte';
   import PriceChart from './parts/PriceChart.svelte';
+  import Seg from './parts/Seg.svelte';
+  import Valuation from './parts/Valuation.svelte';
   import { planLevels } from './workspace.svelte.ts';
   import { drawSymbolCard } from './share.ts';
 
@@ -31,6 +33,12 @@
 
   const t = app.t;
   const money = $derived(app.money);
+
+  // Two tabs: the holding (Overview) and what the price targets say about it (Valuation). The tab
+  // stays put when the window moves to another symbol, so a run through the upside ranking reads on.
+  let tab = $state<'overview' | 'valuation'>('overview');
+  let bodyEl = $state<HTMLElement | null>(null);
+  const tabs = $derived([{ value: 'overview' as const, label: t('Overview') }, { value: 'valuation' as const, label: t('Valuation') }]);
   const close = () => { app.symbol = null; };
 
   const pos = $derived(app.model.positions.find(p => p.symbol === sym) ?? null);
@@ -164,7 +172,9 @@
     </button>
   </header>
 
-  <div class="body">
+  <nav class="tabs"><Seg label={t('View')} options={tabs} bind:value={tab} onchange={() => bodyEl?.scrollTo({ top: 0 })} /></nav>
+
+  <div class="body" bind:this={bodyEl}>
     {#if app.canWrite}
       <div class="acts">
         <button class="btn" onclick={() => app.dialog = { kind: 'trade', symbol: sym, type: 'Buy' }}>{t('Buy')}</button>
@@ -176,6 +186,10 @@
         {#if homeRow && !(homeRow.qty || 0)}<button class="btn" onclick={() => { app.removeSymbol(sym, home); close(); }}>{t('Remove from the watchlist')}</button>{/if}
       </div>
     {/if}
+    {#if tab === 'valuation'}
+      <Valuation {sym} {price} {pos} entries={plan?.tranches.map(x => x.price ?? 0) ?? []}
+        onEditFair={app.canWrite && homeRow ? () => app.dialog = { kind: 'details', symbol: sym, portfolio: home } : undefined} />
+    {:else}
     <!-- The chart comes first after the actions: it is what the window is opened to look at. -->
     <section>
       <div class="sec-head">
@@ -346,6 +360,7 @@
     {#if app.profile?.geminiKey}
       {#key sym}<AskAi {sym} facts={aiFacts} />{/key}
     {/if}
+    {/if}
   </div>
 </div>
 
@@ -373,6 +388,8 @@
   .price { font: 650 clamp(22px, 3vw, 30px)/1.1 var(--font-display); letter-spacing: -0.03em; }
   .px .small { font-size: 14px; font-weight: 500; margin-top: 2px; }
   .px .ext { font-size: 13px; }
+  header { padding-bottom: var(--sp-4); }
+  .tabs { padding: 0 var(--sp-6) var(--sp-5); }
   header .icon-btn { align-self: flex-start; margin: -8px -8px 0 0; background: var(--wash); }
   .body { flex: 1; overflow-y: auto; padding: 0 var(--sp-6) calc(var(--sp-7) + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); align-content: start; }
   .plot { position: relative; }
@@ -419,6 +436,7 @@
     .sheet { left: 0; right: 0; top: auto; bottom: 0; translate: none; width: 100%; max-height: 94dvh; border-radius: 24px 24px 0 0; }
     header { padding: var(--sp-5) var(--sp-4) var(--sp-4); gap: var(--sp-3); }
     .body { padding-inline: var(--sp-4); }
+    .tabs { padding: 0 var(--sp-4) var(--sp-4); }
     .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>

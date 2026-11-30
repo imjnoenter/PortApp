@@ -18,6 +18,7 @@ import type { Book } from './model.ts';
 import { PriceIndex, benchmark, cashFlow, computeDividends, computeIRR, ledgerMoves, monthlyReturns, realizedSales, realizedTotals, returnSeries, dailyBars } from './analytics.ts';
 import { session, sessionDay, tradeDate, weekStart } from './market.ts';
 import { squarify } from './treemap.ts';
+import { blendedFair, consensus, spread, upsideRanking, verdict } from './valuation.ts';
 import { planAlerts } from './alerts.ts';
 import { addZone, clearCards, moveCard, newBoard, onBoard, readBoard, removeCard, removeZone, shiftZone, updateZone } from './board.ts';
 import { blendedHoldings, trueExposure } from './etf.ts';
@@ -691,4 +692,28 @@ test('activity feed: open, add, trim and close, with weights, realized and the m
   near(feed[3].pnl!, sales[0].pnl);
   near(feed[4].pnl!, sales[0].pnl + sales[1].pnl); assert.equal(feed[4].holdDays, 4); assert.equal(feed[4].wAfter, 0);
   assert.equal(feed[5].portfolio, 'Long-Term'); assert.equal(feed[5].to, 'Trade');
+});
+
+test('valuation: consensus prefers the median, the blend is the median of independent views', () => {
+  assert.equal(consensus({ avg: 120, median: 110 }), 110);
+  assert.equal(consensus({ avg: 120 }), 120);
+  assert.equal(consensus({ top: 200 }), null);
+  // Top analyst never joins the blend; three views give their middle one.
+  assert.deepEqual(blendedFair({ median: 110, ms: 90, lynch: 300, top: 500 }), { value: 110, from: ['analysts', 'ms', 'lynch'] });
+  assert.deepEqual(blendedFair({ ms: 80, lynch: 100 }), { value: 90, from: ['ms', 'lynch'] });
+  assert.equal(blendedFair({ top: 100 }), null);
+  assert.equal(blendedFair(undefined), null);
+});
+
+test('valuation: verdict bands, spread and the upside ranking', () => {
+  const v = verdict(80, 100)!;
+  assert.equal(v.band, 'under'); assert.equal(v.upside, 25);
+  assert.equal(verdict(100, 100)!.band, 'fair');
+  assert.equal(verdict(115, 100)!.band, 'over');
+  assert.equal(verdict(null, 100), null);
+  assert.equal(verdict(100, 0), null);
+  assert.equal(spread({ low: 80, high: 120, median: 100 }), 40);
+  assert.equal(spread({ low: 80, median: 100 }), null);
+  const r = upsideRanking({ A: { avg: 110 }, B: { median: 150 }, C: { top: 9 }, D: { avg: 50 } }, { A: 100, B: 100, C: 5, D: null }, ['A', 'B', 'C', 'D']);
+  assert.deepEqual(r.map(x => x.symbol), ['B', 'A']);
 });
