@@ -26,7 +26,7 @@ import { betas, closedTrades, concentration, correlation, groupPnl, holdingsPerf
 import { addDays } from './market.ts';
 import { applyTransfer, contribRow, contribSig, dropContrib, replaceTx, setDetails, setTargets, txSig } from './edits.ts';
 import { cleanPlan, nextTranche, parseTranche, parseTrim, planIsEmpty, planStrings, trancheDollars } from './plan.ts';
-import { allocChanges, allocEqual, allocFillRest, allocGroups, allocMatchCurrent, allocReset, allocRoom, allocScale, allocSet, allocTotal } from './alloc.ts';
+import { allocChanges, allocEqual, allocFillRest, allocGroups, allocMatchCurrent, allocReset, allocRoom, allocScale, allocSet, allocTotal, allocUseTeam } from './alloc.ts';
 import type { AllocRow } from './alloc.ts';
 import { applyTrade, newPins, pinRows, pinTxs, pinWallet, tradeEffect } from './trade.ts';
 import type { TradeInput } from './trade.ts';
@@ -545,7 +545,7 @@ test('etf: a stock held directly and inside a fund shows its real weight', () =>
 });
 
 const arow = (symbol: string, now: number, target: number, extra: Partial<AllocRow> = {}): AllocRow =>
-  ({ symbol, name: null, now, saved: target, target, locked: false, category: null, custom: null, myGroup: null, tier: null, ...extra });
+  ({ symbol, name: null, now, saved: target, target, locked: false, category: null, custom: null, myGroup: null, team: null, tier: null, ...extra });
 
 test('targets: a row stops at the room left, and a locked row never moves', () => {
   const rows = [arow('A', 30, 40), arow('B', 20, 30), arow('C', 10, 20, { locked: true })];
@@ -716,4 +716,14 @@ test('valuation: verdict bands, spread and the upside ranking', () => {
   assert.equal(spread({ low: 80, median: 100 }), null);
   const r = upsideRanking({ A: { avg: 110 }, B: { median: 150 }, C: { top: 9 }, D: { avg: 50 } }, { A: 100, B: 100, C: 5, D: null }, ['A', 'B', 'C', 'D']);
   assert.deepEqual(r.map(x => x.symbol), ['B', 'A']);
+});
+
+test('targets: team suggestions fill unlocked rows, shrink together past 100, skip locked rows', () => {
+  const rows = [arow('A', 10, 10, { team: 20 }), arow('B', 10, 30), arow('C', 5, 5, { team: 40, locked: true }), arow('D', 0, 0, { team: 0 })];
+  const out = allocUseTeam(rows);
+  assert.deepEqual(out.map(r => r.target), [20, 30, 5, 0]);
+  // A and E ask for 90 between them, but B and C already hold 35: they share the 65 left, 2 : 7.
+  const tight = allocUseTeam([arow('A', 0, 0, { team: 20 }), arow('B', 0, 30), arow('C', 0, 5, { locked: true }), arow('E', 0, 0, { team: 70 })]);
+  near(tight[0].target, 14.44); near(tight[3].target, 50.56); assert.equal(tight[1].target, 30);
+  assert.equal(allocUseTeam([arow('A', 1, 1)])[0].target, 1);
 });

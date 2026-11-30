@@ -14,6 +14,8 @@ export interface AllocRow {
   category: string | null;
   custom: string | null;
   myGroup: string | null;
+  /** PortfolioTeam's suggested target, percent; null when it has none. */
+  team: number | null;
   /** The thesis Tier column. */
   tier: string | null;
 }
@@ -68,6 +70,18 @@ export function allocFillRest(rows: readonly AllocRow[]): AllocRow[] {
   if (!free.length) return rows as AllocRow[];
   const others = rows.filter(r => !free.includes(r)).reduce((s, r) => s + r.target, 0);
   return spread(rows, new Map(free.map(r => [r.symbol, r.target])), Math.max(0, 100 - others));
+}
+
+/**
+ * Every unlocked row the team has a suggestion for takes it; rows without one keep theirs. If that
+ * would pass 100, the suggested rows shrink together to fit what the others leave.
+ */
+export function allocUseTeam(rows: readonly AllocRow[]): AllocRow[] {
+  const free = rows.filter(r => !r.locked && r.team != null);
+  if (!free.length) return rows as AllocRow[];
+  const others = rows.filter(r => !free.includes(r)).reduce((s, r) => s + r.target, 0);
+  const want = free.reduce((s, r) => s + r.team!, 0);
+  return spread(rows, new Map(free.map(r => [r.symbol, r.team!])), Math.min(want, Math.max(0, 100 - others)));
 }
 
 /** Unlocked rows back to what is saved. */

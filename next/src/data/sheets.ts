@@ -36,7 +36,7 @@ export async function loadHoldings(sheetId: string, fresh = false): Promise<Hold
     portfolio: t.col('Portfolio'), symbol: t.col('Symbol'), name: t.col('Name'), sector: t.col('Sector'),
     industry: t.col('Industry'), category: t.col('Category'), custom: t.col('Theme', 'Custom'), myGroup: t.col('Risk Tier', 'My Group'),
     qty: t.col('Qty'), avg: t.col('Avg price'), target: t.col('Target Allocation'), price: t.col('Current price'),
-    cap: t.col('Market Cap'), color: t.col('Color'),
+    cap: t.col('Market Cap'), color: t.col('Color'), team: t.col('Team Target'),
   };
   if (c.symbol < 0) throw new Error('The "Claude" tab has no Symbol column');
   const tc = TARGET_FIELDS.map(([k, ...names]) => [k, t.col(...names)] as const).filter(([, i]) => i >= 0);
@@ -48,12 +48,15 @@ export async function loadHoldings(sheetId: string, fresh = false): Promise<Hold
     const targets: Targets = {};
     for (const [k, i] of tc) { const v = num(r, i); if (v != null && v > 0) targets[k] = v; }
     const color = str(r, c.color)?.trim().toLowerCase();
+    // A fraction (0.085 = 8.5%), as PortfolioTeam writes it. A cell typed as a plain 8.5 is read as percent.
+    const team = num(r, c.team);
     const thesis: Thesis = {};
     for (const [k, i] of thc) { const v = str(r, i)?.trim(); if (v) thesis[k] = v; }
     out.push({
       ...(Object.keys(targets).length ? { targets } : {}),
       ...(Object.keys(thesis).length ? { thesis } : {}),
       ...(color && /^#[0-9a-f]{6}$/.test(color) ? { color } : {}),
+      ...(team != null && team >= 0 && team <= 100 ? { teamTarget: team > 1 ? team / 100 : team } : {}),
       portfolio: str(r, c.portfolio) || DEFAULT_PORT, symbol,
       name: str(r, c.name), sector: str(r, c.sector), industry: str(r, c.industry),
       category: str(r, c.category), custom: str(r, c.custom), myGroup: str(r, c.myGroup),

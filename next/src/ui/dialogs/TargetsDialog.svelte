@@ -3,7 +3,7 @@
   // many rows at once, and four pies that redraw as the numbers move. Outer ring is the plan,
   // inner ring is what is held now.
   import { untrack } from 'svelte';
-  import { allocChanges, allocEqual, allocFillRest, allocGroups, allocMatchCurrent, allocReset, allocRoom, allocScale, allocSet, allocTotal } from '../../core/alloc.ts';
+  import { allocChanges, allocEqual, allocFillRest, allocGroups, allocMatchCurrent, allocReset, allocRoom, allocScale, allocSet, allocTotal, allocUseTeam } from '../../core/alloc.ts';
   import type { AllocRow } from '../../core/alloc.ts';
   import { distinctColors, pct } from '../../core/format.ts';
   import { app } from '../../state/app.svelte.ts';
@@ -22,10 +22,10 @@
   // Rows and their order are fixed when the editor opens, so nothing jumps while a slider is held.
   const m = untrack(() => app.portModel(portfolio));
   const initial: AllocRow[] = untrack(() => [
-    ...m.positions.map(p => ({ symbol: p.symbol, name: p.name, now: p.investWeightPct, saved: (p.target || 0) * 100, target: (p.target || 0) * 100, locked: false, category: p.category, custom: p.custom, myGroup: p.myGroup, tier: p.thesis?.tier ?? null })),
+    ...m.positions.map(p => ({ symbol: p.symbol, name: p.name, now: p.investWeightPct, saved: (p.target || 0) * 100, target: (p.target || 0) * 100, locked: false, category: p.category, custom: p.custom, myGroup: p.myGroup, team: p.teamTarget == null ? null : p.teamTarget * 100, tier: p.thesis?.tier ?? null })),
     // Watched stocks start locked, so the tools (match current, equal weight, fill the rest, a group's
     // slider) work on what is held. Unlock one to give it a target.
-    ...m.watchlist.map(w => ({ symbol: w.symbol, name: w.name, now: 0, saved: (w.target || 0) * 100, target: (w.target || 0) * 100, locked: true, category: w.category, custom: w.custom, myGroup: w.myGroup, tier: w.thesis?.tier ?? null })),
+    ...m.watchlist.map(w => ({ symbol: w.symbol, name: w.name, now: 0, saved: (w.target || 0) * 100, target: (w.target || 0) * 100, locked: true, category: w.category, custom: w.custom, myGroup: w.myGroup, team: w.teamTarget == null ? null : w.teamTarget * 100, tier: w.thesis?.tier ?? null })),
   ].sort((a, b) => b.target - a.target || b.now - a.now || a.symbol.localeCompare(b.symbol)));
   let rows = $state.raw(initial);
   const sliderMax = new Map(initial.map(r => [r.symbol, Math.min(100, Math.max(20, Math.ceil(Math.max(r.saved, r.now) * 2 / 5) * 5))]));
@@ -53,6 +53,18 @@
   // A slider cannot be dragged past the room left: the thumb is put back where the total reaches 100,
   // so it stops there under the pointer instead of running on while the number stays put.
   const lock = (sym: string) => { rows = rows.map(r => r.symbol === sym ? { ...r, locked: !r.locked } : r); };
+
+  // PortfolioTeam's suggestions. Taking one on a locked row unlocks it first: asking for the team's
+  // number is a deliberate act on that row, and watched stocks start locked.
+  const teamRows = $derived(rows.filter(r => r.team != null));
+  const teamTotal = $derived(teamRows.reduce((s, r) => s + r.team!, 0));
+  const teamMatch = (r: AllocRow) => r.team != null && Math.abs(r.target - r.team) < 0.005;
+  function useTeam(sym: string) {
+    const row = bySym.get(sym);
+    if (!row || row.team == null) return;
+    const open = row.locked ? rows.map(r => r.symbol === sym ? { ...r, locked: false } : r) : rows;
+    apply(allocSet(open, sym, row.team));
+  }
 
   const total = $derived(allocTotal(rows));
   const over = $derived(total > 100.005);
@@ -112,6 +124,11 @@
       onpointerdown={begin} onkeydown={begin} oninput={e => { apply(allocSet(rows, r.symbol, +e.currentTarget.value), true); e.currentTarget.value = String(bySym.get(r.symbol)!.target); }} />
     <input class="input box" inputmode="decimal" value={numText(r.target, 2)} disabled={r.locked} aria-label="{t('Target')} {r.symbol}, %"
       onfocus={begin} onchange={e => { const v = parseNum(e.currentTarget.value || '0'); apply(allocSet(rows, r.symbol, v), true); e.currentTarget.value = numText(bySym.get(r.symbol)!.target, 2); }} />
+    {#if r.team != null}
+      <button class="team" class:match={teamMatch(r)} onclick={() => useTeam(r.symbol)} disabled={teamMatch(r)}
+        title={teamMatch(r) ? t('Matches the team’s suggestion') : `${t('Team suggests')} ${pct(r.team, 2)}${r.locked ? ' ' + t('(unlocks the row)') : ''}. ${t('Click to use it.')}`}
+        aria-label="{t('Use team target')} {pct(r.team, 2)} {t('for')} {r.symbol}">{teamMatch(r) ? '✓ ' : ''}{pct(r.team, 1)}</button>
+    {:else}<span></span>{/if}
     <span class="n small {Math.abs(drift) < 0.05 ? 'muted' : ''}" title={t('Target less current weight')}>{r.target || r.now ? (drift > 0 ? '+' : '') + drift.toFixed(1) : ''}</span>
     <span class="n small ink2 dollars">{r.target ? money.compact(r.target / 100 * m.investable) : ''}</span>
     <button class="icon-btn undo1" disabled={r.locked || Math.abs(r.target - r.saved) < 1e-9} aria-label="{t('Back to saved')} {r.symbol}" title="{t('Back to saved')}: {pct(r.saved, 2)}" onclick={() => apply(allocSet(rows, r.symbol, Math.min(r.saved, allocRoom(rows, r.symbol))))}>
@@ -146,6 +163,10 @@
         <button class="btn" onclick={() => apply(allocEqual(rows))}>{t('Equal weight')}</button>
         <button class="btn" onclick={() => apply(allocFillRest(rows))}>{t('Fill the rest')}</button>
         <button class="btn" onclick={() => apply(allocReset(rows))}>{t('Reset')}</button>
+        {#if teamRows.length}
+          <button class="btn teamall" onclick={() => apply(allocUseTeam(rows))}
+            title="{t('Every unlocked row with a team suggestion takes it')} ({teamRows.length} {t('rows')}, {pct(teamTotal, 1)}). {t('Locked rows stay put; if it would pass 100%, the suggestions shrink together to fit.')}">{t('Use team targets')}</button>
+        {/if}
         <span class="spacer"></span>
         <button class="btn" onclick={undo} disabled={!past.length}>{t('Undo')}</button>
         <button class="btn" onclick={redo} disabled={!future.length}>{t('Redo')}</button>
@@ -161,6 +182,7 @@
         <button class="n" onclick={() => sortBy('now')}>{t('Now')}</button>
         <button onclick={() => sortBy('target')}>{t('Target')}</button>
         <span class="n">%</span>
+        <span class="n" title={t('PortfolioTeam’s suggested target. Click one to use it.')}>{t('Team')}</span>
         <button class="n" onclick={() => sortBy('drift')}>{t('Gap')}</button>
         <span class="n dollars">$</span><span></span>
       </div>
@@ -217,7 +239,7 @@
   .tools .btn { font-size: 12px; padding: 6px 12px; }
   .tools .btn.on { background: var(--ink); color: var(--bg); }
   ul { list-style: none; margin: 0; padding: 0; }
-  li, .heads, .group { display: grid; grid-template-columns: 34px minmax(84px, 1.1fr) 52px minmax(80px, 2fr) 66px 46px 62px 34px; align-items: center; gap: 8px; }
+  li, .heads, .group { display: grid; grid-template-columns: 34px minmax(84px, 1.1fr) 52px minmax(80px, 2fr) 66px 58px 46px 62px 34px; align-items: center; gap: 8px; }
   li { padding: 3px 4px; margin: 0 -4px; border-radius: var(--radius-sm); }
   li.hot { background: var(--sunk); }
   .heads button { font: inherit; color: inherit; text-align: left; }
@@ -232,6 +254,12 @@
   /* A locked row dims only what can no longer be moved: it is a choice, not an error. */
   .locked input { opacity: 0.5; }
   .undo1:disabled { visibility: hidden; }
+  /* The team's number: a quiet chip that becomes the target on a click, and reads as done once it is. */
+  .team { justify-self: end; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
+    color: var(--accent-ink); background: var(--accent-soft); border: 1px dashed color-mix(in oklab, var(--accent) 55%, transparent); transition: background 0.15s var(--ease); }
+  .team:not(:disabled):hover { background: color-mix(in oklab, var(--accent) 28%, var(--card)); }
+  .team.match { border-style: solid; border-color: transparent; background: none; color: var(--muted); font-weight: 500; cursor: default; }
+  .tools .teamall { border: 1px dashed color-mix(in oklab, var(--accent) 55%, transparent); color: var(--accent-ink); background: var(--accent-soft); }
 
   .pies { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-4); padding: var(--sp-4) var(--sp-5); min-height: 0; overflow: hidden; }
 
@@ -241,8 +269,8 @@
     .list { overflow: visible; border-right: 0; padding-inline: var(--sp-4); }
     .pies { display: flex; overflow-x: auto; grid-template-rows: none; padding-inline: var(--sp-4); }
     .pies > :global(figure) { flex: 0 0 240px; height: 280px; }
-    li, .heads { grid-template-columns: 30px minmax(70px, 1fr) minmax(70px, 1.6fr) 62px 30px; }
-    li > :nth-child(3), li > :nth-child(6), li > :nth-child(7), .heads > :nth-child(3), .heads > :nth-child(6), .heads > :nth-child(7) { display: none; }
+    li, .heads { grid-template-columns: 30px minmax(70px, 1fr) minmax(60px, 1.6fr) 62px 52px 30px; }
+    li > :nth-child(3), li > :nth-child(7), li > :nth-child(8), .heads > :nth-child(3), .heads > :nth-child(7), .heads > :nth-child(8) { display: none; }
     .group { grid-template-columns: minmax(90px, 1fr) minmax(70px, 1.6fr) 62px; }
     .group > :nth-child(2) { display: none; }
     header, footer, .budget { padding-inline: var(--sp-4); }

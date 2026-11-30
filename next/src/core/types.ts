@@ -32,6 +32,8 @@ export interface HoldingRow {
   qty: number | null;
   avgPrice: number | null;
   target: number | null;   // fraction of the tab's investable total
+  /** PortfolioTeam's recommended target for this (symbol, portfolio) row, same units as target. Suggestion only. */
+  teamTarget?: number;
   price: number | null;    // the sheet's own Current price: fallback when there is no live quote
   marketCap: number | null;
   /** Analyst / fair-value price targets from the sheet, when any are filled. */
