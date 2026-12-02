@@ -41,12 +41,13 @@ export function parseStreet(s: string | null): Pick<Rating, 'buyPct' | 'analysts
 }
 
 /** Morningstar's details, read off the row. Nothing set when the row has none. */
-function readRating(stars: number | null, moat: string | null, unc: string | null, type: string | null, day: string | null, street: string | null): Rating | undefined {
+function readRating(stars: number | null, moat: string | null, unc: string | null, type: string | null, day: string | null, street: string | null, style: string | null): Rating | undefined {
   const r: Rating = {
     ...(stars != null && stars >= 1 && stars <= 5 ? { stars: Math.round(stars) } : {}),
     ...(moat ? { moat } : {}), ...(unc ? { uncertainty: unc } : {}), ...(type ? { msType: type } : {}),
     ...(day && /^\d{4}-\d{2}-\d{2}/.test(day) ? { msDate: day.slice(0, 10) } : {}),
     ...parseStreet(street),
+    ...(style ? { style } : {}),
   };
   return Object.keys(r).length ? r : undefined;
 }
@@ -64,7 +65,7 @@ export async function loadHoldings(sheetId: string, fresh = false): Promise<Hold
     qty: t.col('Qty'), avg: t.col('Avg price'), target: t.col('Target Allocation'), price: t.col('Current price'),
     cap: t.col('Market Cap'), color: t.col('Color'), team: t.col('Team Target'),
     stars: t.col('MS Stars'), moat: t.col('MS Moat'), unc: t.col('MS Uncertainty'), msType: t.col('MS Type'),
-    msDate: t.col('MS Report Date'), street: t.col('Street Buy % / Analysts', 'Street Buy %'),
+    msDate: t.col('MS Report Date'), street: t.col('Street Buy % / Analysts', 'Street Buy %'), msStyle: t.col('MS Style'),
   };
   if (c.symbol < 0) throw new Error('The "Claude" tab has no Symbol column');
   const tc = TARGET_FIELDS.map(([k, ...names]) => [k, t.col(...names)] as const).filter(([, i]) => i >= 0);
@@ -78,7 +79,7 @@ export async function loadHoldings(sheetId: string, fresh = false): Promise<Hold
     const color = str(r, c.color)?.trim().toLowerCase();
     // A fraction (0.085 = 8.5%), as PortfolioTeam writes it. A cell typed as a plain 8.5 is read as percent.
     const team = num(r, c.team);
-    const rating = readRating(num(r, c.stars), str(r, c.moat), str(r, c.unc), str(r, c.msType), date(r, c.msDate), str(r, c.street));
+    const rating = readRating(num(r, c.stars), str(r, c.moat), str(r, c.unc), str(r, c.msType), date(r, c.msDate), str(r, c.street), str(r, c.msStyle));
     const thesis: Thesis = {};
     for (const [k, i] of thc) { const v = str(r, i)?.trim(); if (v) thesis[k] = v; }
     out.push({

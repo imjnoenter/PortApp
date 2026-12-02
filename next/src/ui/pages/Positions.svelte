@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { NEAR_STOP } from '../../core/alerts.ts';
   import { colorFor, compactNum, date, pct, qty, sign, signedPct, usd } from '../../core/format.ts';
+  import { parseStyle } from '../../core/style.ts';
   import { nextTranche } from '../../core/plan.ts';
   import type { Position, WatchItem } from '../../core/types.ts';
   import { PERIODS } from '../../data/sheets.ts';
@@ -100,6 +101,7 @@
       cell: p => { const n = app.ratings[p.symbol]?.stars; return n ? { main: '★'.repeat(n) + '☆'.repeat(5 - n), tone: n >= 4 ? 'gain' : n <= 2 ? 'loss' : 'ink2' } : dash; } },
     text('ms-moat', 'MS moat', p => app.ratings[p.symbol]?.moat ?? null),
     text('ms-unc', 'MS uncertainty', p => app.ratings[p.symbol]?.uncertainty ?? null),
+    text('ms-style', 'MS style', p => parseStyle(app.ratings[p.symbol]?.style)?.label ?? app.ratings[p.symbol]?.style ?? null),
     text('ms-type', 'MS rated by', p => app.ratings[p.symbol]?.msType ?? null),
     { id: 'ms-date', label: 'MS report', text: true, val: p => app.ratings[p.symbol]?.msDate ?? null,
       cell: p => { const d = app.ratings[p.symbol]?.msDate; return d ? { main: date(d, true), tone: 'ink2' } : dash; } },
@@ -141,7 +143,7 @@
   const TABS = {
     holdings: ['price', 'day', 'qty', 'avg', 'cost', 'value', 'unrealized', 'alloc', 'range'],
     performance: ['price', 'day', 'rYTD', 'r1M', 'r3M', 'r1Y', 'r3Y', 'r5Y', 'total', 'cap', 'volume'],
-    targets: ['price', 'day', 'ms-stars', 't-ms', 'ms-moat', 'street', 't-median', 't-avg', 't-low', 't-high', 't-top', 't-lynch', 'range'],
+    targets: ['price', 'day', 'ms-stars', 't-ms', 'ms-moat', 'ms-style', 'street', 't-median', 't-avg', 't-low', 't-high', 't-top', 't-lynch', 'range'],
   };
   type Fixed = keyof typeof TABS;
   const FIXED: [Fixed, string][] = [['holdings', 'Holdings'], ['performance', 'Performance'], ['targets', 'Valuation']];

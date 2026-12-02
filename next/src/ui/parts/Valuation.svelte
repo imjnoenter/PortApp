@@ -10,6 +10,8 @@
   import type { Position, Rating } from '../../core/types.ts';
   import { FAIR_BAND, blendedFair, consensus, spread, verdict } from '../../core/valuation.ts';
   import Seg from './Seg.svelte';
+  import StyleBox from './StyleBox.svelte';
+  import { parseStyle } from '../../core/style.ts';
   import type { TargetSet } from '../../core/valuation.ts';
   import { app } from '../../state/app.svelte.ts';
   import { ringArc } from '../arc.ts';
@@ -147,7 +149,8 @@
   const quant = $derived(lc(rt.msType).startsWith('q'));
   const msAge = $derived(rt.msDate ? Math.round((Date.parse(app.today) - Date.parse(rt.msDate)) / 864e5) : null);
   const ageText = (d: number) => d <= 0 ? t('today') : d === 1 ? t('yesterday') : d < 60 ? `${d} ${t('days ago')}` : `${Math.round(d / 30)} ${t('months ago')}`;
-  const hasMs = $derived(!!(tg.ms || rt.stars || rt.moat || rt.uncertainty));
+  const styleAt = $derived(parseStyle(rt.style));
+  const hasMs = $derived(!!(tg.ms || rt.stars || rt.moat || rt.uncertainty || rt.style));
   const hasStreet = $derived(rt.buyPct != null);
   // The buy share as a ring: the filled part is the analysts rating it a buy.
   const ring = $derived(rt.buyPct != null && rt.buyPct > 0 ? ringArc(50, 39, -Math.PI / 2, Math.min(rt.buyPct / 100, 0.99999) * Math.PI * 2, 0) : null);
@@ -287,6 +290,13 @@
             </div>
           {:else if rt.uncertainty}
             <div class="scale"><span class="slab">{t('Uncertainty')}</span><span>{rt.uncertainty}</span></div>
+          {/if}
+          {#if rt.style}
+            <div class="scale" use:tip={t('Morningstar’s style box: company size down the side (large, mid, small), value against growth across the top')}>
+              <span class="slab">{t('Style')}</span>
+              <span class="stylerow"><StyleBox mini mark={styleAt} /><span><strong>{styleAt ? `${t(styleAt.label.split(' ')[0])} ${t(styleAt.label.split(' ')[1])}` : rt.style}</strong>
+                {#if styleAt}<span class="muted small stylehint">{t(['large company', 'mid-size company', 'small company'][styleAt.size])}, {t(['priced for value', 'between value and growth', 'priced for growth'][styleAt.style])}</span>{/if}</span></span>
+            </div>
           {/if}
           {#if rt.msDate && msAge != null}
             <div class="rfoot small" class:stale={msAge > 120}>{t('Report')} {date(rt.msDate)} · {ageText(msAge)}{#if msAge > 120}{' '}· {t('older report')}{/if}</div>
@@ -471,6 +481,9 @@
   .unc span.on { background: color-mix(in oklab, var(--honey) 24%, var(--card)); color: var(--ink-2); }
   .unc span.on:nth-child(n+4) { background: color-mix(in oklab, var(--loss) 22%, var(--card)); }
   .steps span.cur { color: var(--ink); font-weight: 650; outline: 1.5px solid color-mix(in oklab, var(--ink) 40%, transparent); outline-offset: -1.5px; }
+  .stylerow { display: flex; align-items: center; gap: var(--sp-3); }
+  .stylerow strong { display: block; font-size: 14px; }
+  .stylehint { display: block; line-height: 1.3; }
   .rfoot { color: var(--muted); }
   .rfoot.stale { color: var(--honey); }
   .street { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: var(--sp-4); align-items: center; }

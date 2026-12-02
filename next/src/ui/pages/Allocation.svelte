@@ -11,15 +11,18 @@
   import { ringColors, sliceColors } from '../../state/logoColors.svelte.ts';
   import { theme } from '../../state/theme.svelte.ts';
   import { tip } from '../tip.ts';
+  import StyleBox from '../parts/StyleBox.svelte';
+  import StyleSunburst from '../parts/StyleSunburst.svelte';
+  import { SIZES, STYLES, parseStyle, styleGrid } from '../../core/style.ts';
 
   const t = app.t;
   const m = $derived(app.model);
   const money = $derived(app.money);
 
-  type Field = 'symbol' | 'sector' | 'industry' | 'category' | 'custom' | 'myGroup' | 'tier';
+  type Field = 'symbol' | 'sector' | 'industry' | 'category' | 'custom' | 'myGroup' | 'tier' | 'style';
   const FIELDS: { value: Field; label: string }[] = [
     { value: 'symbol', label: 'Symbol' }, { value: 'sector', label: 'Sector' }, { value: 'industry', label: 'Industry' },
-    { value: 'category', label: 'Category' }, { value: 'custom', label: 'Theme' }, { value: 'myGroup', label: 'Risk tier' }, { value: 'tier', label: 'Tier' },
+    { value: 'category', label: 'Category' }, { value: 'custom', label: 'Theme' }, { value: 'myGroup', label: 'Risk tier' }, { value: 'tier', label: 'Tier' }, { value: 'style', label: 'MS style' },
   ];
   let field = $state<Field>('symbol');
   let drill = $state<string | null>(null);
@@ -27,7 +30,33 @@
   const CASH = '\u0000cash';
 
   interface Row extends Slice { pnl: number | null; cost: number; count: number }
-  const keyOf = (p: Position, f: Field) => f === 'symbol' ? p.symbol : (f === 'tier' ? p.thesis?.tier : p[f]) || 'Other';
+  // MS style is read through parseStyle so "Large Blend" and "Large Core" land in one slice.
+  const styleKey = (p: Position) => parseStyle(app.ratings[p.symbol]?.style)?.label ?? null;
+  const keyOf = (p: Position, f: Field) => f === 'symbol' ? p.symbol : (f === 'tier' ? p.thesis?.tier : f === 'style' ? styleKey(p) : p[f]) || 'Other';
+
+  // ── The portfolio's style box: stocks only, since cash has no style ──
+  const grid = $derived(styleGrid(m.positions, p => p.currentValue, p => app.ratings[p.symbol]?.style));
+  const hasStyle = $derived(grid.unplaced < grid.total);
+  const gridCells = $derived(grid.cells.map(row => row.map(c => ({
+    pct: c.pct, count: c.members.length,
+    tip: c.members.length ? [...c.members].sort((a, b) => b.currentValue - a.currentValue).map(p => `${p.symbol}  ${pct(grid.total ? p.currentValue / grid.total * 100 : 0, 1)}`).join('\n') : undefined,
+  }))));
+  // A plain-words read of the box: where the money leans, by size and by style.
+  const tilt = $derived.by(() => {
+    if (!hasStyle) return null;
+    const [v, , g] = grid.byStyle, [l, md, sm] = grid.bySize;
+    const lean = Math.abs(g - v) < 10 ? t('Balanced between value and growth') : g > v ? `${t('Leans to growth')}: ${pct(g, 0)} ${t('growth against')} ${pct(v, 0)} ${t('value')}` : `${t('Leans to value')}: ${pct(v, 0)} ${t('value against')} ${pct(g, 0)} ${t('growth')}`;
+    const big = [[l, 'large'], [md, 'mid-size'], [sm, 'small']].sort((a, b) => (b[0] as number) - (a[0] as number))[0];
+    let top = { i: 0, j: 0, p: -1 };
+    grid.cells.forEach((row, i) => row.forEach((c, j) => { if (c.pct > top.p) top = { i, j, p: c.pct }; }));
+    return { lean, size: `${t('Mostly')} ${t(big[1] as string)} ${t('companies')}: ${pct(big[0] as number, 0)}`, top: `${t(SIZES[top.i])} ${t(STYLES[top.j])}`, topPct: top.p };
+  });
+  let breakdownEl = $state<HTMLElement | null>(null);
+  function pickStyle(i: number, j: number) {
+    void i; void j;
+    field = 'style'; drill = null; hover = null;
+    breakdownEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   const bySymbol = $derived(field === 'symbol' || drill != null);
   const rows = $derived.by<Row[]>(() => {
@@ -58,7 +87,7 @@
   $effect(() => { if (bySymbol) for (const r of rows) if (r.key !== CASH) sliceColors.request(r.key); });
   // One denominator for the ring, the centre and the legend.
   const total = $derived(rows.reduce((s, r) => s + r.value, 0));
-  const canDrill = $derived(field !== 'symbol' && drill == null);
+  const canDrill = $derived(field !== 'symbol' && field !== 'style' && drill == null);
 
   function pick(s: Slice) {
     if (s.key === CASH) return;
@@ -86,7 +115,7 @@
     <span class="page-count">{money.compact(total)} {t('across')} {m.positions.length} {t('holdings')}</span>
   </header>
 
-  <section class="card card-pad">
+  <section class="card card-pad" bind:this={breakdownEl}>
     <div class="card-head">
       <h2 class="card-title">{t('Breakdown')}</h2>
       <span class="spacer"></span>
@@ -94,7 +123,10 @@
       <Seg small label={t('Group by')} options={FIELDS.map(f => ({ value: f.value, label: t(f.label) }))} bind:value={field} onchange={() => { drill = null; hover = null; }} />
     </div>
 
-    {#if rows.length}
+    {#if field === 'style' && rows.length}
+      <!-- By style: both levels at once (style inside, size outside), so no drilling down. -->
+      <StyleSunburst />
+    {:else if rows.length}
       <div class="split" class:stack={bySymbol}>
         <div>
           <Donut slices={rows} bind:hover title={t('Breakdown')} {centre} onpick={pick}
@@ -129,6 +161,28 @@
       <p class="empty">{t('No holdings in this portfolio yet.')}</p>
     {/if}
   </section>
+
+  {#if hasStyle && tilt}
+    <!-- Morningstar's style box for the whole tab: where the money sits by company size and by value against growth. -->
+    <section class="card card-pad">
+      <div class="card-head">
+        <h2 class="card-title">{t('Investment style')}</h2>
+        <span class="card-sub">{t('Morningstar style box, stocks only')}</span>
+      </div>
+      <div class="stylesplit">
+        <StyleBox cells={gridCells} bySize={grid.bySize} byStyle={grid.byStyle} onpick={pickStyle} />
+        <div class="styleread">
+          <div class="stop"><span class="muted small">{t('Largest box')}</span><strong>{tilt.top}</strong><span class="big">{pct(tilt.topPct, 0)}</span></div>
+          <p>{tilt.lean}.</p>
+          <p>{tilt.size}.</p>
+          {#if grid.unplacedPct > 0.5}
+            <p class="muted small">{pct(grid.unplacedPct, 1)} {t('has no style yet')} ({grid.unplacedItems.map(p => p.symbol).join(', ')}){t(': funds and stocks Morningstar has not boxed.')}</p>
+          {/if}
+          <p class="muted small">{t('Click a box to see the Breakdown by style and size.')}</p>
+        </div>
+      </div>
+    </section>
+  {/if}
 
   <section class="card card-pad">
     <div class="card-head">
@@ -187,6 +241,13 @@
   .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
   tr.lit td { background: var(--sunk); }
   .back { text-align: center; margin-top: var(--sp-3); }
+  .stylesplit { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: var(--sp-7); align-items: center; }
+  .styleread { display: grid; gap: var(--sp-3); align-content: center; }
+  .styleread p { margin: 0; line-height: 1.5; }
+  .stop { display: grid; gap: 2px; }
+  .stop strong { font: 650 20px/1.2 var(--font-display); letter-spacing: -0.02em; }
+  .stop .big { font: 750 clamp(30px, 4vw, 40px)/1 var(--font); font-variant-numeric: lining-nums tabular-nums; letter-spacing: -0.03em; color: var(--accent); }
+  @media (max-width: 820px) { .stylesplit { grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); } }
   .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
   .check input { accent-color: var(--ink); }
   .wide { width: 45%; min-width: 140px; }

@@ -545,7 +545,7 @@ test('etf: a stock held directly and inside a fund shows its real weight', () =>
 });
 
 const arow = (symbol: string, now: number, target: number, extra: Partial<AllocRow> = {}): AllocRow =>
-  ({ symbol, name: null, now, saved: target, target, locked: false, category: null, custom: null, myGroup: null, team: null, tier: null, ...extra });
+  ({ symbol, name: null, now, saved: target, target, locked: false, category: null, custom: null, myGroup: null, team: null, tier: null, style: null, ...extra });
 
 test('targets: a row stops at the room left, and a locked row never moves', () => {
   const rows = [arow('A', 30, 40), arow('B', 20, 30), arow('C', 10, 20, { locked: true })];
@@ -735,4 +735,15 @@ test('ratings: the street column reads "89% / 9", and tolerates a missing part',
   assert.deepEqual(parseStreet('45%'), { buyPct: 45 });
   assert.deepEqual(parseStreet('n/a'), {});
   assert.deepEqual(parseStreet(null), {});
+});
+
+test('style box: labels map onto the nine boxes, and the grid adds up with what is unplaced', async () => {
+  const { parseStyle, styleGrid } = await import('./style.ts');
+  assert.deepEqual(parseStyle('Mid Growth'), { size: 1, style: 2, label: 'Mid Growth' });
+  assert.deepEqual(parseStyle('large blend'), { size: 0, style: 1, label: 'Large Core' });
+  assert.equal(parseStyle('Growth'), null);
+  assert.equal(parseStyle(''), null);
+  const g = styleGrid([{ v: 50, s: 'Small Value' }, { v: 30, s: 'Small Value' }, { v: 20, s: null }], x => x.v, x => x.s);
+  assert.equal(g.cells[2][0].pct, 80); assert.equal(g.cells[2][0].members.length, 2);
+  assert.equal(g.unplacedPct, 20); assert.deepEqual(g.bySize, [0, 0, 80]); assert.deepEqual(g.byStyle, [80, 0, 0]);
 });

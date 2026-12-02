@@ -6,6 +6,7 @@
   import { allocChanges, allocEqual, allocFillRest, allocGroups, allocMatchCurrent, allocReset, allocRoom, allocScale, allocSet, allocTotal, allocUseTeam } from '../../core/alloc.ts';
   import type { AllocRow } from '../../core/alloc.ts';
   import { distinctColors, pct } from '../../core/format.ts';
+  import { parseStyle } from '../../core/style.ts';
   import { app } from '../../state/app.svelte.ts';
   import { numText, parseNum } from '../num.ts';
   import Logo from '../parts/Logo.svelte';
@@ -22,17 +23,17 @@
   // Rows and their order are fixed when the editor opens, so nothing jumps while a slider is held.
   const m = untrack(() => app.portModel(portfolio));
   const initial: AllocRow[] = untrack(() => [
-    ...m.positions.map(p => ({ symbol: p.symbol, name: p.name, now: p.investWeightPct, saved: (p.target || 0) * 100, target: (p.target || 0) * 100, locked: false, category: p.category, custom: p.custom, myGroup: p.myGroup, team: p.teamTarget == null ? null : p.teamTarget * 100, tier: p.thesis?.tier ?? null })),
+    ...m.positions.map(p => ({ symbol: p.symbol, name: p.name, now: p.investWeightPct, saved: (p.target || 0) * 100, target: (p.target || 0) * 100, locked: false, category: p.category, custom: p.custom, myGroup: p.myGroup, team: p.teamTarget == null ? null : p.teamTarget * 100, tier: p.thesis?.tier ?? null, style: parseStyle(app.ratings[p.symbol]?.style)?.label ?? null })),
     // Watched stocks start locked, so the tools (match current, equal weight, fill the rest, a group's
     // slider) work on what is held. Unlock one to give it a target.
-    ...m.watchlist.map(w => ({ symbol: w.symbol, name: w.name, now: 0, saved: (w.target || 0) * 100, target: (w.target || 0) * 100, locked: true, category: w.category, custom: w.custom, myGroup: w.myGroup, team: w.teamTarget == null ? null : w.teamTarget * 100, tier: w.thesis?.tier ?? null })),
+    ...m.watchlist.map(w => ({ symbol: w.symbol, name: w.name, now: 0, saved: (w.target || 0) * 100, target: (w.target || 0) * 100, locked: true, category: w.category, custom: w.custom, myGroup: w.myGroup, team: w.teamTarget == null ? null : w.teamTarget * 100, tier: w.thesis?.tier ?? null, style: parseStyle(app.ratings[w.symbol]?.style)?.label ?? null })),
   ].sort((a, b) => b.target - a.target || b.now - a.now || a.symbol.localeCompare(b.symbol)));
   let rows = $state.raw(initial);
   const sliderMax = new Map(initial.map(r => [r.symbol, Math.min(100, Math.max(20, Math.ceil(Math.max(r.saved, r.now) * 2 / 5) * 5))]));
 
-  type GroupBy = 'none' | 'category' | 'custom' | 'myGroup' | 'tier';
+  type GroupBy = 'none' | 'category' | 'custom' | 'myGroup' | 'tier' | 'style';
   let groupBy = $state<GroupBy>('none');
-  let filter = $state<{ field: 'category' | 'custom' | 'myGroup' | 'tier'; key: string } | null>(null);
+  let filter = $state<{ field: 'category' | 'custom' | 'myGroup' | 'tier' | 'style'; key: string } | null>(null);
   let hover = $state<string | null>(null);
   let sort = $state<{ key: 'symbol' | 'now' | 'target' | 'drift'; dir: 1 | -1 } | null>(null);
   let order = $state.raw(initial.map(r => r.symbol));
@@ -87,12 +88,12 @@
     const cols = distinctColors(shown.map(r => r.symbol));
     return shown.map((r, i): RingSlice => ({ key: r.symbol, label: r.symbol, color: cols[i], outer: r.target, inner: r.now })).concat(rest);
   });
-  const groupSlices = (field: 'category' | 'custom' | 'myGroup' | 'tier') => {
+  const groupSlices = (field: 'category' | 'custom' | 'myGroup' | 'tier' | 'style') => {
     const gs = allocGroups(rows, field).filter(g => g.target > 0 || g.now > 0);
     const cols = distinctColors(gs.map(g => g.key));
     return gs.map((g, i): RingSlice => ({ key: g.key, label: g.key, color: cols[i], outer: g.target, inner: g.now })).concat(rest);
   };
-  const pick = (field: 'category' | 'custom' | 'myGroup' | 'tier') => (key: string) => {
+  const pick = (field: 'category' | 'custom' | 'myGroup' | 'tier' | 'style') => (key: string) => {
     if (key === rest.key) return;
     filter = filter?.field === field && filter.key === key ? null : { field, key };
   };
@@ -173,7 +174,7 @@
       </div>
       <div class="tools">
         <span class="small muted">{t('Group by')}</span>
-        <Seg small bind:value={groupBy} options={[{ value: 'none', label: t('None') }, { value: 'category', label: t('Category') }, { value: 'custom', label: t('Theme') }, { value: 'myGroup', label: t('Risk tier') }, { value: 'tier', label: t('Tier') }]} />
+        <Seg small bind:value={groupBy} options={[{ value: 'none', label: t('None') }, { value: 'category', label: t('Category') }, { value: 'custom', label: t('Theme') }, { value: 'myGroup', label: t('Risk tier') }, { value: 'tier', label: t('Tier') }, { value: 'style', label: t('MS style') }]} />
         {#if filter}<button class="btn on" onclick={() => filter = null}>{filter.key}, {t('show all')}</button>{/if}
       </div>
       <div class="heads small muted">
@@ -209,6 +210,7 @@
       <TwoRing title={t('Theme')} outerLabel={t('Outer ring: target')} innerLabel={t('now')} slices={groupSlices('custom')} onpick={pick('custom')} />
       <TwoRing title={t('Risk tier')} outerLabel={t('Outer ring: target')} innerLabel={t('now')} slices={groupSlices('myGroup')} onpick={pick('myGroup')} />
       <TwoRing title={t('Tier')} outerLabel={t('Outer ring: target')} innerLabel={t('now')} slices={groupSlices('tier')} onpick={pick('tier')} />
+      <TwoRing title={t('MS style')} outerLabel={t('Outer ring: target')} innerLabel={t('now')} slices={groupSlices('style')} onpick={pick('style')} />
     </div>
   </div>
 

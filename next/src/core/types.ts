@@ -60,6 +60,7 @@ export interface Rating {
   msDate?: string;         // YYYY-MM-DD
   buyPct?: number;         // 0–100, share of analysts rating it a buy
   analysts?: number;       // how many analysts that share is of
+  style?: string;          // Morningstar style box, e.g. "Mid Growth" (MS Style)
 }
 
 export interface Thesis { tier?: string; score?: string; niche?: string; milestone?: string; kill?: string }
