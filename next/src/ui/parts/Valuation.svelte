@@ -289,7 +289,7 @@
             <div class="scale"><span class="slab">{t('Uncertainty')}</span><span>{rt.uncertainty}</span></div>
           {/if}
           {#if rt.msDate && msAge != null}
-            <div class="rfoot small" class:stale={msAge > 120}>{t('Report')} {date(rt.msDate)} · {ageText(msAge)}{#if msAge > 120} · {t('older report')}{/if}</div>
+            <div class="rfoot small" class:stale={msAge > 120}>{t('Report')} {date(rt.msDate)} · {ageText(msAge)}{#if msAge > 120}{' '}· {t('older report')}{/if}</div>
           {/if}
         </article>
       {/if}
