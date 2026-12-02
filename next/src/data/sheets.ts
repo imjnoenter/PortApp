@@ -2,7 +2,7 @@
 import { DEFAULT_PORT } from '../core/fifo.ts';
 import { cleanPlan, parseTranche, parseTrim, planKey } from '../core/plan.ts';
 import type { Plans } from '../core/plan.ts';
-import type { Contribution, History, HoldingRow, PortfolioRow, Thesis, Tx } from '../core/types.ts';
+import type { Contribution, History, HoldingRow, PortfolioRow, Rating, Thesis, Tx } from '../core/types.ts';
 import { bool, date, fetchTable, num, raw, str, time } from './gviz.ts';
 
 /**
@@ -25,6 +25,32 @@ export function targetsBySymbol(rows: readonly HoldingRow[]): Record<string, Tar
   return out;
 }
 
+/** One entry per symbol: a rating on any of a symbol's rows counts for all of them. */
+export function ratingsBySymbol(rows: readonly HoldingRow[]): Record<string, Rating> {
+  const out: Record<string, Rating> = {};
+  for (const r of rows) if (r.rating) out[r.symbol] = { ...r.rating, ...out[r.symbol] };
+  return out;
+}
+
+/** "89% / 9": the share of analysts rating it a buy, and how many analysts. Either part may be missing. */
+export function parseStreet(s: string | null): Pick<Rating, 'buyPct' | 'analysts'> {
+  const m = s?.match(/^\s*(\d+(?:\.\d+)?)\s*%?\s*(?:\/\s*(\d+))?/);
+  if (!m) return {};
+  const buyPct = +m[1], analysts = m[2] != null ? +m[2] : undefined;
+  return { ...(buyPct >= 0 && buyPct <= 100 ? { buyPct } : {}), ...(analysts ? { analysts } : {}) };
+}
+
+/** Morningstar's details, read off the row. Nothing set when the row has none. */
+function readRating(stars: number | null, moat: string | null, unc: string | null, type: string | null, day: string | null, street: string | null): Rating | undefined {
+  const r: Rating = {
+    ...(stars != null && stars >= 1 && stars <= 5 ? { stars: Math.round(stars) } : {}),
+    ...(moat ? { moat } : {}), ...(unc ? { uncertainty: unc } : {}), ...(type ? { msType: type } : {}),
+    ...(day && /^\d{4}-\d{2}-\d{2}/.test(day) ? { msDate: day.slice(0, 10) } : {}),
+    ...parseStreet(street),
+  };
+  return Object.keys(r).length ? r : undefined;
+}
+
 /** PortfolioTeam's thesis columns on the Claude tab (written through the `updateTags` action). */
 const THESIS_FIELDS: [keyof Thesis, string][] = [
   ['tier', 'Tier'], ['score', 'Score'], ['niche', 'Niche'], ['milestone', 'Milestone'], ['kill', 'Kill Criteria'],
@@ -37,6 +63,8 @@ export async function loadHoldings(sheetId: string, fresh = false): Promise<Hold
     industry: t.col('Industry'), category: t.col('Category'), custom: t.col('Theme', 'Custom'), myGroup: t.col('Risk Tier', 'My Group'),
     qty: t.col('Qty'), avg: t.col('Avg price'), target: t.col('Target Allocation'), price: t.col('Current price'),
     cap: t.col('Market Cap'), color: t.col('Color'), team: t.col('Team Target'),
+    stars: t.col('MS Stars'), moat: t.col('MS Moat'), unc: t.col('MS Uncertainty'), msType: t.col('MS Type'),
+    msDate: t.col('MS Report Date'), street: t.col('Street Buy % / Analysts', 'Street Buy %'),
   };
   if (c.symbol < 0) throw new Error('The "Claude" tab has no Symbol column');
   const tc = TARGET_FIELDS.map(([k, ...names]) => [k, t.col(...names)] as const).filter(([, i]) => i >= 0);
@@ -50,12 +78,14 @@ export async function loadHoldings(sheetId: string, fresh = false): Promise<Hold
     const color = str(r, c.color)?.trim().toLowerCase();
     // A fraction (0.085 = 8.5%), as PortfolioTeam writes it. A cell typed as a plain 8.5 is read as percent.
     const team = num(r, c.team);
+    const rating = readRating(num(r, c.stars), str(r, c.moat), str(r, c.unc), str(r, c.msType), date(r, c.msDate), str(r, c.street));
     const thesis: Thesis = {};
     for (const [k, i] of thc) { const v = str(r, i)?.trim(); if (v) thesis[k] = v; }
     out.push({
       ...(Object.keys(targets).length ? { targets } : {}),
       ...(Object.keys(thesis).length ? { thesis } : {}),
       ...(color && /^#[0-9a-f]{6}$/.test(color) ? { color } : {}),
+      ...(rating ? { rating } : {}),
       ...(team != null && team >= 0 && team <= 100 ? { teamTarget: team > 1 ? team / 100 : team } : {}),
       portfolio: str(r, c.portfolio) || DEFAULT_PORT, symbol,
       name: str(r, c.name), sector: str(r, c.sector), industry: str(r, c.industry),

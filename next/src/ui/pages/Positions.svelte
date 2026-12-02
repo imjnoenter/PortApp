@@ -94,6 +94,20 @@
     // Price targets from the sheet (refreshed weekly by hand): the level, and how far it is from today's price.
     ...TARGET_COLS.map(([k, label]): Col => ({ id: 't-' + k, label, val: p => upside(p, k), abs: p => app.targets[p.symbol]?.[k] ?? null,
       cell: p => { const v = app.targets[p.symbol]?.[k]; const u = upside(p, k); return v ? { main: usd(v), sub: u == null ? undefined : signedPct(u, 1), subTone: sign(u) } : dash; } })),
+    // PortfolioTeam's morning columns: Morningstar's rating and the street's buy share (per symbol),
+    // and the team's own allocation for this row (a share of this portfolio, so blank in the combined view).
+    { id: 'ms-stars', label: 'MS stars', val: p => app.ratings[p.symbol]?.stars ?? null,
+      cell: p => { const n = app.ratings[p.symbol]?.stars; return n ? { main: '★'.repeat(n) + '☆'.repeat(5 - n), tone: n >= 4 ? 'gain' : n <= 2 ? 'loss' : 'ink2' } : dash; } },
+    text('ms-moat', 'MS moat', p => app.ratings[p.symbol]?.moat ?? null),
+    text('ms-unc', 'MS uncertainty', p => app.ratings[p.symbol]?.uncertainty ?? null),
+    text('ms-type', 'MS rated by', p => app.ratings[p.symbol]?.msType ?? null),
+    { id: 'ms-date', label: 'MS report', text: true, val: p => app.ratings[p.symbol]?.msDate ?? null,
+      cell: p => { const d = app.ratings[p.symbol]?.msDate; return d ? { main: date(d, true), tone: 'ink2' } : dash; } },
+    { id: 'street', label: 'Street buy %', val: p => app.ratings[p.symbol]?.buyPct ?? null, abs: p => app.ratings[p.symbol]?.analysts ?? null,
+      note: () => basis === 'abs' ? t('analysts') : '',
+      cell: p => { const r = app.ratings[p.symbol]; return r?.buyPct == null ? dash : { main: pct(r.buyPct, 0), tone: r.buyPct >= 60 ? 'gain' : r.buyPct < 40 ? 'loss' : '', sub: r.analysts ? `${r.analysts} ${t('analysts')}` : undefined }; } },
+    { id: 'team', label: 'Team target', val: p => p.teamTarget == null ? null : p.teamTarget * 100,
+      cell: p => p.teamTarget == null ? dash : { main: pct(p.teamTarget * 100, 1), sub: p.target ? `${t('Yours')} ${pct(p.target * 100, 1)}` : undefined } },
     { id: 'cap', label: 'Market cap', val: p => p.marketCap, cell: p => p.marketCap ? { main: compactNum(p.marketCap) } : dash },
     { id: 'volume', label: 'Volume', val: p => p.volume, cell: p => p.volume ? { main: compactNum(p.volume), tone: 'ink2' } : dash },
     { id: 'fee', label: 'Fund fee', val: p => app.etf[p.symbol]?.expenseRatio ?? null, cell: p => { const v = app.etf[p.symbol]?.expenseRatio; return v == null ? dash : { main: pct(v * 100, 2) }; } },
@@ -127,10 +141,10 @@
   const TABS = {
     holdings: ['price', 'day', 'qty', 'avg', 'cost', 'value', 'unrealized', 'alloc', 'range'],
     performance: ['price', 'day', 'rYTD', 'r1M', 'r3M', 'r1Y', 'r3Y', 'r5Y', 'total', 'cap', 'volume'],
-    targets: ['price', 'day', 't-avg', 't-median', 't-low', 't-high', 't-top', 't-lynch', 't-ms', 'range'],
+    targets: ['price', 'day', 'ms-stars', 't-ms', 'ms-moat', 'street', 't-median', 't-avg', 't-low', 't-high', 't-top', 't-lynch', 'range'],
   };
   type Fixed = keyof typeof TABS;
-  const FIXED: [Fixed, string][] = [['holdings', 'Holdings'], ['performance', 'Performance'], ['targets', 'Price targets']];
+  const FIXED: [Fixed, string][] = [['holdings', 'Holdings'], ['performance', 'Performance'], ['targets', 'Valuation']];
   /** A tab of the user's own: a name and the columns it shows, in order. */
   interface View { id: string; name: string; cols: string[] }
   const STARTER = ['price', 'day', 'value', 'unrealized', 'total', 'stop', 'entry', 'earnings'];

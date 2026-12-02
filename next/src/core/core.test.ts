@@ -727,3 +727,12 @@ test('targets: team suggestions fill unlocked rows, shrink together past 100, sk
   near(tight[0].target, 14.44); near(tight[3].target, 50.56); assert.equal(tight[1].target, 30);
   assert.equal(allocUseTeam([arow('A', 1, 1)])[0].target, 1);
 });
+
+test('ratings: the street column reads "89% / 9", and tolerates a missing part', async () => {
+  const { parseStreet } = await import('../data/sheets.ts');
+  assert.deepEqual(parseStreet('89% / 9'), { buyPct: 89, analysts: 9 });
+  assert.deepEqual(parseStreet('100%/4'), { buyPct: 100, analysts: 4 });
+  assert.deepEqual(parseStreet('45%'), { buyPct: 45 });
+  assert.deepEqual(parseStreet('n/a'), {});
+  assert.deepEqual(parseStreet(null), {});
+});

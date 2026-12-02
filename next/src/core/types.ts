@@ -34,6 +34,7 @@ export interface HoldingRow {
   target: number | null;   // fraction of the tab's investable total
   /** PortfolioTeam's recommended target for this (symbol, portfolio) row, same units as target. Suggestion only. */
   teamTarget?: number;
+  rating?: Rating;
   price: number | null;    // the sheet's own Current price: fallback when there is no live quote
   marketCap: number | null;
   /** Analyst / fair-value price targets from the sheet, when any are filled. */
@@ -45,6 +46,20 @@ export interface HoldingRow {
    * Milestone and Kill Criteria to the symbol (the same on every row of it).
    */
   thesis?: Thesis;
+}
+
+/**
+ * Morningstar's rating and Wall Street's buy share for a symbol, written each morning by PortfolioTeam
+ * (MS Stars, MS Moat, MS Uncertainty, MS Type, MS Report Date, Street Buy % / Analysts). Per symbol.
+ */
+export interface Rating {
+  stars?: number;          // 1–5
+  moat?: string;           // Wide / Narrow / None
+  uncertainty?: string;    // Low / Medium / High / Very High / Extreme
+  msType?: string;         // Analyst / Quant
+  msDate?: string;         // YYYY-MM-DD
+  buyPct?: number;         // 0–100, share of analysts rating it a buy
+  analysts?: number;       // how many analysts that share is of
 }
 
 export interface Thesis { tier?: string; score?: string; niche?: string; milestone?: string; kill?: string }

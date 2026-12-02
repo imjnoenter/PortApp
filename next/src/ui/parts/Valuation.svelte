@@ -4,10 +4,12 @@
   //   1. a verdict: one blended fair value, a gauge, and what it would mean for the shares held;
   //   2. the analysts' twelve-month cone drawn on from the last year of closes;
   //   3. every estimate on one price scale, with today's price and the fair band across them;
-  //   4. this symbol's upside against every other holding's.
-  import { pct, sign, signedPct, usd } from '../../core/format.ts';
-  import type { Position } from '../../core/types.ts';
-  import { FAIR_BAND, blendedFair, consensus, spread, upsideRanking, verdict } from '../../core/valuation.ts';
+  //   4. Morningstar's rating and Wall Street's buy share, side by side;
+  //   5. this symbol against every other holding, on whichever of those measures is picked.
+  import { date, pct, sign, signedPct, usd } from '../../core/format.ts';
+  import type { Position, Rating } from '../../core/types.ts';
+  import { FAIR_BAND, blendedFair, consensus, spread, verdict } from '../../core/valuation.ts';
+  import Seg from './Seg.svelte';
   import type { TargetSet } from '../../core/valuation.ts';
   import { app } from '../../state/app.svelte.ts';
   import { ringArc } from '../arc.ts';
@@ -132,25 +134,62 @@
     return lines.join('\n');
   };
 
-  // ── 4. Upside to consensus across the holdings ──
+  // ── 4. Morningstar and the street ──
+  const rt = $derived<Rating>(app.ratings[sym] ?? {});
+  /** What Morningstar's stars mean: where the price sits against its fair value, given the uncertainty. */
+  const STAR_WORD: Record<number, string> = { 5: 'Well below fair value', 4: 'Below fair value', 3: 'Near fair value', 2: 'Above fair value', 1: 'Well above fair value' };
+  const MOATS = ['None', 'Narrow', 'Wide'];
+  const UNCS = ['Low', 'Medium', 'High', 'Very High', 'Extreme'];
+  const STAR = 'M12 2.6l2.9 5.9 6.5.95-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.05 1.1-6.5-4.7-4.6 6.5-.95z';
+  const lc = (s?: string) => (s || '').trim().toLowerCase();
+  const moatAt = $derived(MOATS.findIndex(m => lc(m) === lc(rt.moat)));
+  const uncAt = $derived(UNCS.findIndex(u => lc(u) === lc(rt.uncertainty)));
+  const quant = $derived(lc(rt.msType).startsWith('q'));
+  const msAge = $derived(rt.msDate ? Math.round((Date.parse(app.today) - Date.parse(rt.msDate)) / 864e5) : null);
+  const ageText = (d: number) => d <= 0 ? t('today') : d === 1 ? t('yesterday') : d < 60 ? `${d} ${t('days ago')}` : `${Math.round(d / 30)} ${t('months ago')}`;
+  const hasMs = $derived(!!(tg.ms || rt.stars || rt.moat || rt.uncertainty));
+  const hasStreet = $derived(rt.buyPct != null);
+  // The buy share as a ring: the filled part is the analysts rating it a buy.
+  const ring = $derived(rt.buyPct != null && rt.buyPct > 0 ? ringArc(50, 39, -Math.PI / 2, Math.min(rt.buyPct / 100, 0.99999) * Math.PI * 2, 0) : null);
+  const ringBack = ringArc(50, 39, -Math.PI / 2, Math.PI * 2 - 0.0001, 0);
+  const buyWord = (b: number) => b >= 80 ? t('Strong buy consensus') : b >= 60 ? t('Mostly buy') : b >= 40 ? t('Split view') : t('Few buy ratings');
+
+  // ── 5. Against the rest of the holdings, on one measure ──
+  type Metric = 'analyst' | 'ms' | 'stars' | 'buy';
+  let metric = $state<Metric>('analyst');
+  const METRICS = $derived([
+    { value: 'analyst' as const, label: t('Analyst upside') }, { value: 'ms' as const, label: t('Morningstar upside') },
+    { value: 'stars' as const, label: t('Stars') }, { value: 'buy' as const, label: t('Buy %') },
+  ]);
   const ranking = $derived.by(() => {
-    const prices: Record<string, number | null> = {};
-    for (const p of app.model.positions) prices[p.symbol] = p.price;
-    if (!(sym in prices)) prices[sym] = price;
-    return upsideRanking(app.targets, prices, Object.keys(prices));
+    const prices = new Map<string, number | null>(app.model.positions.map(p => [p.symbol, p.price]));
+    if (!prices.has(sym)) prices.set(sym, price);
+    const of = (s: string): number | null => {
+      const p = prices.get(s), tt = app.targets[s], rr = app.ratings[s];
+      if (metric === 'analyst') { const c = consensus(tt); return c && p ? (c / p - 1) * 100 : null; }
+      if (metric === 'ms') return tt?.ms && p ? (tt.ms / p - 1) * 100 : null;
+      if (metric === 'stars') return rr?.stars ?? null;
+      return rr?.buyPct ?? null;
+    };
+    const out: { symbol: string; v: number }[] = [];
+    for (const s of prices.keys()) { const v = of(s); if (v != null) out.push({ symbol: s, v }); }
+    return out.sort((a, b) => b.v - a.v || a.symbol.localeCompare(b.symbol));
   });
+  const fmtRank = (v: number) => metric === 'stars' ? `${v} ★` : metric === 'buy' ? pct(v, 0) : signedPct(v, 1);
+  const rankTone = (v: number) => metric === 'stars' ? (v >= 4 ? 'gain' : v <= 2 ? 'loss' : 'flat') : metric === 'buy' ? (v >= 60 ? 'gain' : v < 40 ? 'loss' : 'flat') : sign(v);
+  const rankNote = $derived(metric === 'analyst' ? t('to analyst consensus') : metric === 'ms' ? t('to Morningstar fair value') : metric === 'stars' ? t('by Morningstar stars') : t('by share of analysts rating it a buy'));
   const rank = $derived(ranking.findIndex(r => r.symbol === sym));
-  const maxAbs = $derived(Math.max(1, ...ranking.map(r => Math.abs(r.upside))));
-  const hasNeg = $derived(ranking.some(r => r.upside < 0));
+  const maxAbs = $derived(metric === 'stars' ? 5 : metric === 'buy' ? 100 : Math.max(1, ...ranking.map(r => Math.abs(r.v))));
+  const hasNeg = $derived(ranking.some(r => r.v < 0));
   let rankEl = $state<HTMLElement | null>(null);
   // Bring this symbol's row into view inside the list, without moving the window behind it.
   $effect(() => {
-    void sym; void ranking.length;
+    void sym; void ranking.length; void metric;
     const row = rankEl?.querySelector<HTMLElement>('.me');
     if (rankEl && row) rankEl.scrollTop = row.offsetTop - rankEl.clientHeight / 2 + row.clientHeight / 2;
   });
 
-  const any = $derived(!!(cons || tg.top || tg.ms || tg.lynch));
+  const any = $derived(!!(cons || tg.top || tg.ms || tg.lynch) || hasMs || hasStreet);
 </script>
 
 {#if !any}
@@ -211,6 +250,67 @@
           {/if}
         {/if}
       </dl>
+    </section>
+  {/if}
+
+  <!-- 4. Morningstar and the street, side by side (drawn high up: they are the second opinion on the verdict) -->
+  {#if hasMs || hasStreet}
+    <section class="ratings" class:one={!(hasMs && hasStreet)}>
+      {#if hasMs}
+        <article class="rcard">
+          <header class="rhead">
+            <h4>Morningstar</h4>
+            {#if rt.msType}
+              <span class="pill rtype" use:tip={quant ? t('Rated by Morningstar’s quantitative model, not a covering analyst') : t('Rated by a Morningstar analyst who covers the company')}>{quant ? t('Quant rating') : t('Analyst rating')}</span>
+            {/if}
+          </header>
+          {#if rt.stars}
+            <div class="stars" role="img" aria-label="{rt.stars} {t('of 5 stars')}">
+              {#each [1, 2, 3, 4, 5] as i (i)}<svg viewBox="0 0 24 24" class:on={i <= rt.stars} aria-hidden="true"><path d={STAR} /></svg>{/each}
+            </div>
+            <div class="starword s{rt.stars}">{t(STAR_WORD[rt.stars])}</div>
+          {/if}
+          {#if tg.ms}
+            <div class="msfair"><span class="muted">{t('Fair value')}</span> <strong>{usd(tg.ms)}</strong>
+              {#if price}<span class={sign(up(tg.ms))}>{signedPct(up(tg.ms), 1)}</span>{/if}</div>
+          {/if}
+          {#if moatAt >= 0}
+            <div class="scale" use:tip={t('Economic moat: how durable the company’s edge over competitors is. Wide lasts 20+ years, narrow 10+.')}>
+              <span class="slab">{t('Moat')}</span>
+              <span class="steps moat">{#each MOATS as m, i (m)}<span class:on={i <= moatAt && moatAt > 0} class:cur={i === moatAt}>{t(m)}</span>{/each}</span>
+            </div>
+          {/if}
+          {#if uncAt >= 0}
+            <div class="scale" use:tip={t('Fair value uncertainty: how wide the range of outcomes is. The higher it is, the bigger the discount Morningstar wants before it calls the stock cheap.')}>
+              <span class="slab">{t('Uncertainty')}</span>
+              <span class="steps unc">{#each UNCS as u, i (u)}<span class:on={i <= uncAt} class:cur={i === uncAt} title={t(u)}>{t(u)}</span>{/each}</span>
+            </div>
+          {:else if rt.uncertainty}
+            <div class="scale"><span class="slab">{t('Uncertainty')}</span><span>{rt.uncertainty}</span></div>
+          {/if}
+          {#if rt.msDate && msAge != null}
+            <div class="rfoot small" class:stale={msAge > 120}>{t('Report')} {date(rt.msDate)} · {ageText(msAge)}{#if msAge > 120} · {t('older report')}{/if}</div>
+          {/if}
+        </article>
+      {/if}
+      {#if hasStreet}
+        <article class="rcard">
+          <header class="rhead"><h4>{t('Wall Street')}</h4>{#if rt.analysts}<span class="muted small">{rt.analysts} {rt.analysts === 1 ? t('analyst') : t('analysts')}</span>{/if}</header>
+          <div class="street">
+            <svg viewBox="-52 -52 104 104" class="ring" role="img" aria-label="{pct(rt.buyPct, 0)} {t('rate it a buy')}">
+              <path d={ringBack} class="rback" />
+              {#if ring}<path d={ring} class="rfill" class:mid={rt.buyPct! < 60 && rt.buyPct! >= 40} class:low={rt.buyPct! < 40} />{/if}
+              <text y="2" class="rnum">{pct(rt.buyPct, 0)}</text><text y="18" class="rsub">{t('buy')}</text>
+            </svg>
+            <div class="sfacts">
+              <div class="sword">{buyWord(rt.buyPct!)}</div>
+              <div class="muted small">{rt.analysts ? `${Math.round(rt.buyPct! / 100 * rt.analysts)} ${t('of')} ${rt.analysts} ${t('analysts rate it a buy')}` : t('share of analysts rating it a buy')}</div>
+              {#if cons}<div class="small">{t('Their consensus target')} <strong>{usd(cons)}</strong> <span class={sign(up(cons))}>{signedPct(up(cons), 1)}</span></div>{/if}
+              {#if rt.analysts != null && rt.analysts < 5}<div class="thin small">{t('Thin coverage: a handful of analysts decide this number.')}</div>{/if}
+            </div>
+          </div>
+        </article>
+      {/if}
     </section>
   {/if}
 
@@ -283,29 +383,31 @@
     </section>
   {/if}
 
-  <!-- 4. Against the rest of the holdings -->
-  {#if ranking.length > 1 && rank >= 0}
+  <!-- 5. Against the rest of the holdings -->
+  {#if app.model.positions.length > 1}
     <section>
       <div class="sec-head">
-        <h3>{t('Upside across your holdings')}</h3>
-        <span class="muted small">{sym} {t('ranks')} <strong>#{rank + 1}</strong> {t('of')} {ranking.length} · {t('to analyst consensus')}</span>
+        <h3>{t('Across your holdings')}</h3>
+        <span class="muted small">{#if rank >= 0}{sym} {t('ranks')} <strong>#{rank + 1}</strong> {t('of')} {ranking.length}{:else}{sym} {t('has no figure on this measure')}{/if} · {rankNote}</span>
       </div>
+      <div class="rmetric"><Seg small label={t('Rank by')} options={METRICS} bind:value={metric} /></div>
       <ol class="rank" class:split={hasNeg} bind:this={rankEl}>
         {#each ranking as r (r.symbol)}
           <li class:me={r.symbol === sym}>
             <button class="rsym" onclick={() => app.symbol = r.symbol} disabled={r.symbol === sym}>{r.symbol}</button>
             <span class="rtrack">
-              <span class="rbar {sign(r.upside)}" style:width="{Math.abs(r.upside) / maxAbs * (hasNeg ? 50 : 100)}%"></span>
+              <span class="rbar {rankTone(r.v)}" style:width="{Math.abs(r.v) / maxAbs * (hasNeg ? 50 : 100)}%"></span>
             </span>
-            <span class="rval {sign(r.upside)}">{signedPct(r.upside, 1)}</span>
+            <span class="rval {rankTone(r.v)}">{fmtRank(r.v)}</span>
           </li>
         {/each}
       </ol>
+      {#if !ranking.length}<p class="muted small">{t('No holding has a figure on this measure yet.')}</p>{/if}
     </section>
   {/if}
 
   <p class="source small muted">
-    {t('Analyst targets and the Peter Lynch value come from your sheet, refreshed about weekly; Morningstar’s is typed in by hand. Fair value is the median of the views present, and the fair band is ±10% of it.')}
+    {t('Analyst targets and the Peter Lynch value come from your sheet, refreshed about weekly. Morningstar’s rating and Wall Street’s buy share are filled in each morning by PortfolioTeam. Fair value is the median of the views present, and the fair band is ±10% of it.')}
     {#if onEditFair}<button class="linkish" onclick={onEditFair}>{tg.ms ? t('Change Morningstar fair value') : t('Set Morningstar fair value')}</button>{/if}
   </p>
 {/if}
@@ -342,6 +444,47 @@
   dd.sub { font: 400 13px/1.4 var(--font); letter-spacing: 0; color: var(--ink-2); margin-top: 4px; }
   dd.sub.gain { color: var(--gain); } dd.sub.loss { color: var(--loss); }
   dd .small { font: 500 13px var(--font); letter-spacing: 0; }
+
+  /* ── Morningstar and the street ── */
+  .ratings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
+  .ratings.one { grid-template-columns: minmax(0, 1fr); }
+  .rcard { display: grid; gap: var(--sp-3); align-content: start; padding: var(--sp-5); border-radius: var(--radius); border: 1px solid var(--line); background: var(--card); min-width: 0; }
+  .rhead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+  .rhead h4 { font: 650 17px/1.2 var(--font-display); letter-spacing: -0.01em; }
+  .rtype { cursor: help; }
+  .stars { display: flex; gap: 3px; }
+  .stars svg { width: 26px; height: 26px; fill: var(--wash); stroke: var(--line); stroke-width: 1; stroke-linejoin: round; }
+  .stars svg.on { fill: var(--gold); stroke: color-mix(in oklab, var(--gold) 70%, var(--ink)); }
+  .starword { font-weight: 600; font-size: 14px; margin-top: -4px; }
+  .starword.s5, .starword.s4 { color: var(--gain); }
+  .starword.s3 { color: var(--honey); }
+  .starword.s2, .starword.s1 { color: var(--loss); }
+  .msfair { font-size: 14px; display: flex; align-items: baseline; gap: 6px; }
+  .msfair strong { font-size: 18px; font-weight: 650; font-variant-numeric: lining-nums tabular-nums; }
+  .scale { display: grid; grid-template-columns: 82px minmax(0, 1fr); align-items: center; gap: var(--sp-2); font-size: 13px; cursor: help; }
+  .slab { color: var(--muted); }
+  .steps { display: grid; gap: 3px; }
+  .steps.moat { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .steps.unc { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .steps span { padding: 4px 2px; text-align: center; border-radius: 4px; background: var(--wash); color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .moat span.on { background: color-mix(in oklab, var(--gain) 22%, var(--card)); color: var(--ink-2); }
+  .unc span.on { background: color-mix(in oklab, var(--honey) 24%, var(--card)); color: var(--ink-2); }
+  .unc span.on:nth-child(n+4) { background: color-mix(in oklab, var(--loss) 22%, var(--card)); }
+  .steps span.cur { color: var(--ink); font-weight: 650; outline: 1.5px solid color-mix(in oklab, var(--ink) 40%, transparent); outline-offset: -1.5px; }
+  .rfoot { color: var(--muted); }
+  .rfoot.stale { color: var(--honey); }
+  .street { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: var(--sp-4); align-items: center; }
+  .ring { width: 116px; height: 116px; display: block; }
+  .rback { fill: var(--wash); }
+  .rfill { fill: var(--gain); }
+  .rfill.mid { fill: var(--honey); }
+  .rfill.low { fill: var(--loss); }
+  .rnum { font: 750 22px var(--font-display); text-anchor: middle; fill: var(--ink); letter-spacing: -0.03em; }
+  .rsub { font-size: 11px; text-anchor: middle; fill: var(--muted); }
+  .sfacts { display: grid; gap: 6px; min-width: 0; }
+  .sword { font: 650 17px/1.2 var(--font-display); }
+  .thin { color: var(--honey); }
+  .rmetric { margin-bottom: var(--sp-3); }
 
   /* ── Cone ── */
   .cone { position: relative; height: clamp(220px, 32vh, 300px); }
@@ -424,6 +567,9 @@
   .empty-val p { max-width: 46ch; margin: 0; line-height: 1.5; }
 
   @media (max-width: 700px) {
+    .ratings { grid-template-columns: minmax(0, 1fr); }
+    .street { grid-template-columns: 96px minmax(0, 1fr); }
+    .ring { width: 96px; height: 96px; }
     .verdict { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); padding: var(--sp-4); }
     .vfacts { gap: var(--sp-4); }
     .lanes { --lw: 110px; --vw: 104px; }

@@ -130,7 +130,8 @@ export function rowsForView(book: Book, port: string): HoldingRow[] {
     const r = withBasis(book, raw);
     const qty = r.qty || 0, cost = qty * (r.avgPrice || 0);
     const m = merged.get(r.symbol);
-    if (!m) { merged.set(r.symbol, { ...fill(r), portfolio: ALL, qty: qty || null, _cost: cost }); continue; }
+    // The team's target is a share of one portfolio, so it means nothing for the combined view.
+    if (!m) { merged.set(r.symbol, { ...fill(r), portfolio: ALL, qty: qty || null, _cost: cost, teamTarget: undefined }); continue; }
     m.qty = (m.qty || 0) + qty || null;
     m._cost += cost;
     if (r.basisFallback) m.basisFallback = true;
