@@ -69,7 +69,8 @@
   const cone = $derived.by(() => {
     if (hist.length < 2 || !price || !(tg.low || tg.high || cons)) return null;
     const lo = tg.low ?? cons ?? price, hi = tg.high ?? cons ?? price;
-    const all = [...hist.map(p => p.v), lo, hi, ...(tg.top ? [tg.top] : []), ...(fair ? [fair.value] : [])];
+    const cost = pos?.avgPrice || null;
+    const all = [...hist.map(p => p.v), lo, hi, ...(tg.top ? [tg.top] : []), ...(fair ? [fair.value] : []), ...(cost ? [cost] : [])];
     const mn = Math.min(...all), mx = Math.max(...all), pad = (mx - mn) * 0.06 || mx * 0.05;
     const a = mn - pad, b = mx + pad;
     const y = (x: number) => PT + (1 - (x - a) / (b - a)) * (H - PT - PB);
@@ -83,6 +84,8 @@
       ...(tg.low ? [{ k: 'low', name: t('Low'), v: tg.low }] : []),
       ...(tg.top ? [{ k: 'top', name: t('Top analyst'), v: tg.top }] : []),
       ...(fair ? [{ k: 'fair', name: t('Fair value'), v: fair.value }] : []),
+      { k: 'now', name: t('Now'), v: price },
+      ...(cost ? [{ k: 'cost', name: t('Your avg cost'), v: cost }] : []),
     ].map(l => ({ ...l, y: y(l.v) / H * 100, at: y(l.v) / H * 100 })).sort((p, q) => p.y - q.y);
     const GAP = 7.5;
     for (let pass = 0; pass < 40; pass++) {
@@ -96,7 +99,7 @@
     return {
       line, area: `${line}L${X0} ${H - PB}L0 ${H - PB}Z`,
       fan: `M${X0} ${yp}L${X1} ${y(hi)}L${X1} ${y(lo)}Z`,
-      yp, yc: cons ? y(cons) : null, yt: tg.top ? y(tg.top) : null, yf: fair ? y(fair.value) : null,
+      yp, ycost: cost ? y(cost) : null, yc: cons ? y(cons) : null, yt: tg.top ? y(tg.top) : null, yf: fair ? y(fair.value) : null,
       labels, start: hist[0].d,
     };
   });
@@ -203,59 +206,6 @@
     {#if onEditFair}<button class="btn" onclick={onEditFair}>{t('Set Morningstar fair value')}</button>{/if}
   </div>
 {:else}
-  <!-- 1. The verdict -->
-  {#if v && fair}
-    <section class="verdict {v.band}">
-      <div class="gauge">
-        <svg viewBox="-100 -98 200 112" role="img" aria-label="{bandWord(v.band)}, {pct(v.ratio * 100, 0)} {t('of fair value')}">
-          {#each gSegs as s (s.cls)}<path d={s.d} class="seg {s.cls}" class:on={s.cls === v.band} />{/each}
-          <g class="needle" style:transform="rotate({ang(v.ratio) * 180 / Math.PI}deg)">
-            <path d="M0 -4L60 0L0 4Z" /><circle r="7" />
-          </g>
-          <text x="-80" y="12" class="gl">{t('Cheap')}</text><text x="80" y="12" class="gl">{t('Dear')}</text>
-        </svg>
-        <div class="gword">{bandWord(v.band)}</div>
-        <div class="gsub muted">{t('Price is')} {pct(v.ratio * 100, 0)} {t('of fair value')}</div>
-      </div>
-      <dl class="vfacts">
-        <div class="big">
-          <dt>{v.upside >= 0 ? t('Upside to fair value') : t('Downside to fair value')}</dt>
-          <dd class={sign(v.upside)}>{signedPct(v.upside, 1)}</dd>
-          <dd class="sub">{t('Fair value')} <strong>{usd(fair.value)}</strong> · {t('median of')} {fair.from.map(f => t(SOURCE[f])).join(', ')}</dd>
-        </div>
-        {#if cons}
-          <div>
-            <dt>{t('Analyst consensus')}</dt>
-            <dd>{usd(cons)} <span class="small {sign(up(cons))}">{signedPct(up(cons), 1)}</span></dd>
-            {#if tg.low && tg.high}<dd class="sub">{usd(tg.low)} – {usd(tg.high)}</dd>{/if}
-          </div>
-        {/if}
-        {#if agreement}
-          <div use:tip={t('Width of the analysts’ low-to-high range as a share of their consensus')}>
-            <dt>{t('Analyst agreement')}</dt>
-            <dd>{agreement}</dd>
-            <dd class="sub">{t('range is')} {pct(sp, 0)} {t('of consensus')}</dd>
-          </div>
-        {/if}
-        {#if pos}
-          <div>
-            <dt>{t('Your shares at fair value')}</dt>
-            <dd>{money(pos.qty * fair.value)}</dd>
-            <dd class="sub {sign(fair.value - (price ?? 0))}">{money.signed(pos.qty * (fair.value - (price ?? 0)))} {t('from today')}</dd>
-          </div>
-          {#if pos.avgPrice}
-            {@const mos = (fair.value / pos.avgPrice - 1) * 100}
-            <div use:tip={t('How far below fair value your average cost sits: the margin of safety you bought with')}>
-              <dt>{t('Your cost vs fair value')}</dt>
-              <dd class={sign(mos)}>{mos >= 0 ? pct(mos, 1) + ' ' + t('below') : pct(-mos, 1) + ' ' + t('above')}</dd>
-              <dd class="sub">{t('Avg cost')} {usd(pos.avgPrice)}</dd>
-            </div>
-          {/if}
-        {/if}
-      </dl>
-    </section>
-  {/if}
-
   <!-- 4. Morningstar and the street, side by side (drawn high up: they are the second opinion on the verdict) -->
   {#if hasMs || hasStreet}
     <section class="ratings" class:one={!(hasMs && hasStreet)}>
@@ -334,6 +284,8 @@
           <path d={cone.area} class="harea" />
           <path d={cone.fan} class="fan" />
           {#if cone.yf != null}<line x1="0" x2={X1} y1={cone.yf} y2={cone.yf} class="fairline" />{/if}
+          <line x1="0" x2={X1} y1={cone.yp} y2={cone.yp} class="nowline-h" />
+          {#if cone.ycost != null}<line x1="0" x2={X1} y1={cone.ycost} y2={cone.ycost} class="costline" />{/if}
           {#if cone.yt != null}<line x1={X0} x2={X1} y1={cone.yp} y2={cone.yt} class="topline" />{/if}
           {#if cone.yc != null}<line x1={X0} x2={X1} y1={cone.yp} y2={cone.yc} class="consline" />{/if}
           <line x1={X0} x2={X0} y1="0" y2={H} class="today" />
@@ -343,7 +295,7 @@
         {#each cone.labels as l (l.k)}
           <span class="tick {l.k}" style:left="{X1 / W * 100}%" style:top="{l.y}%"></span>
           <span class="lab {l.k}" style:left="calc({X1 / W * 100}% + 10px)" style:top="{l.at}%">
-            <b>{usd(l.v)}</b> <span class={sign(up(l.v))}>{signedPct(up(l.v), 0)}</span><i>{l.name}</i>
+            <b>{usd(l.v)}</b>{#if l.k !== 'now'}{' '}<span class={sign(up(l.v))}>{signedPct(up(l.v), 0)}</span>{/if}<i>{l.name}</i>
           </span>
         {/each}
       </div>
@@ -357,6 +309,8 @@
         {#if cons}<span><i class="k cons"></i>{t('Consensus')}</span>{/if}
         {#if tg.top}<span><i class="k top"></i>{t('Top analyst')}</span>{/if}
         {#if fair}<span><i class="k fair"></i>{t('Fair value')}</span>{/if}
+        <span><i class="k now"></i>{t('Now')}</span>
+        {#if pos?.avgPrice}<span><i class="k cost"></i>{t('Your avg cost')}</span>{/if}
       </div>
     </section>
   {/if}
@@ -413,6 +367,59 @@
         {/each}
       </ol>
       {#if !ranking.length}<p class="muted small">{t('No holding has a figure on this measure yet.')}</p>{/if}
+    </section>
+  {/if}
+
+  <!-- 1. The verdict -->
+  {#if v && fair}
+    <section class="verdict {v.band}">
+      <div class="gauge">
+        <svg viewBox="-100 -98 200 112" role="img" aria-label="{bandWord(v.band)}, {pct(v.ratio * 100, 0)} {t('of fair value')}">
+          {#each gSegs as s (s.cls)}<path d={s.d} class="seg {s.cls}" class:on={s.cls === v.band} />{/each}
+          <g class="needle" style:transform="rotate({ang(v.ratio) * 180 / Math.PI}deg)">
+            <path d="M0 -4L60 0L0 4Z" /><circle r="7" />
+          </g>
+          <text x="-80" y="12" class="gl">{t('Cheap')}</text><text x="80" y="12" class="gl">{t('Dear')}</text>
+        </svg>
+        <div class="gword">{bandWord(v.band)}</div>
+        <div class="gsub muted">{t('Price is')} {pct(v.ratio * 100, 0)} {t('of fair value')}</div>
+      </div>
+      <dl class="vfacts">
+        <div class="big">
+          <dt>{v.upside >= 0 ? t('Upside to fair value') : t('Downside to fair value')}</dt>
+          <dd class={sign(v.upside)}>{signedPct(v.upside, 1)}</dd>
+          <dd class="sub">{t('Fair value')} <strong>{usd(fair.value)}</strong> · {t('median of')} {fair.from.map(f => t(SOURCE[f])).join(', ')}</dd>
+        </div>
+        {#if cons}
+          <div>
+            <dt>{t('Analyst consensus')}</dt>
+            <dd>{usd(cons)} <span class="small {sign(up(cons))}">{signedPct(up(cons), 1)}</span></dd>
+            {#if tg.low && tg.high}<dd class="sub">{usd(tg.low)} – {usd(tg.high)}</dd>{/if}
+          </div>
+        {/if}
+        {#if agreement}
+          <div use:tip={t('Width of the analysts’ low-to-high range as a share of their consensus')}>
+            <dt>{t('Analyst agreement')}</dt>
+            <dd>{agreement}</dd>
+            <dd class="sub">{t('range is')} {pct(sp, 0)} {t('of consensus')}</dd>
+          </div>
+        {/if}
+        {#if pos}
+          <div>
+            <dt>{t('Your shares at fair value')}</dt>
+            <dd>{money(pos.qty * fair.value)}</dd>
+            <dd class="sub {sign(fair.value - (price ?? 0))}">{money.signed(pos.qty * (fair.value - (price ?? 0)))} {t('from today')}</dd>
+          </div>
+          {#if pos.avgPrice}
+            {@const mos = (fair.value / pos.avgPrice - 1) * 100}
+            <div use:tip={t('How far below fair value your average cost sits: the margin of safety you bought with')}>
+              <dt>{t('Your cost vs fair value')}</dt>
+              <dd class={sign(mos)}>{mos >= 0 ? pct(mos, 1) + ' ' + t('below') : pct(-mos, 1) + ' ' + t('above')}</dd>
+              <dd class="sub">{t('Avg cost')} {usd(pos.avgPrice)}</dd>
+            </div>
+          {/if}
+        {/if}
+      </dl>
     </section>
   {/if}
 
@@ -514,6 +521,10 @@
   .now { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: var(--ink); border: 2px solid var(--card); pointer-events: none; }
   .tick { position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--accent); }
   .tick.top { background: var(--honey); } .tick.fair { background: var(--ink-2); }
+  .tick.now { background: var(--ink); } .tick.cost { background: var(--gold); }
+  .lab.now b { color: var(--ink); } .lab.cost b { color: var(--gold); }
+  .nowline-h { stroke: var(--ink); stroke-width: 1; stroke-opacity: 0.45; stroke-dasharray: 1 4; }
+  .costline { stroke: var(--gold); stroke-width: 1.6; stroke-dasharray: 8 4; }
   .tick.high, .tick.low { background: color-mix(in oklab, var(--accent) 60%, var(--card)); }
   .lab { position: absolute; transform: translateY(-50%); display: flex; align-items: baseline; gap: 5px; white-space: nowrap; font-size: 12.5px; line-height: 1.2; }
   .lab b { font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -529,6 +540,8 @@
   .k.cons { border-color: var(--accent); border-top-style: dashed; }
   .k.top { border-color: var(--honey); border-top-style: dotted; }
   .k.fair { border-color: var(--ink-2); border-top-style: dotted; }
+  .k.now { border-color: var(--ink); border-top-style: dotted; opacity: 0.6; }
+  .k.cost { border-color: var(--gold); border-top-style: dashed; }
 
   /* ── Football field ── */
   .field { padding-top: 22px; }
