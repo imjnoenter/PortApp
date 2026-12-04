@@ -523,7 +523,7 @@
   .tick.top { background: var(--honey); } .tick.fair { background: var(--ink-2); }
   .tick.now { background: var(--ink); } .tick.cost { background: var(--gold); }
   .lab.now b { color: var(--ink); } .lab.cost b { color: var(--gold); }
-  .nowline-h { stroke: var(--ink); stroke-width: 1; stroke-opacity: 0.45; stroke-dasharray: 1 4; }
+  .nowline-h { stroke: var(--ink); stroke-width: 1.5; stroke-opacity: 0.8; }
   .costline { stroke: var(--gold); stroke-width: 1.6; stroke-dasharray: 8 4; }
   .tick.high, .tick.low { background: color-mix(in oklab, var(--accent) 60%, var(--card)); }
   .lab { position: absolute; transform: translateY(-50%); display: flex; align-items: baseline; gap: 5px; white-space: nowrap; font-size: 12.5px; line-height: 1.2; }
@@ -540,7 +540,7 @@
   .k.cons { border-color: var(--accent); border-top-style: dashed; }
   .k.top { border-color: var(--honey); border-top-style: dotted; }
   .k.fair { border-color: var(--ink-2); border-top-style: dotted; }
-  .k.now { border-color: var(--ink); border-top-style: dotted; opacity: 0.6; }
+  .k.now { border-color: var(--ink); border-top-style: solid; opacity: 0.8; }
   .k.cost { border-color: var(--gold); border-top-style: dashed; }
 
   /* ── Football field ── */
