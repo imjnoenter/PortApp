@@ -149,11 +149,12 @@
       const panels: CardPanel[] = [];
       // Every part of the profit, and the total they add up to: unrealized on what is held, realized on
       // what was sold, dividends after withholding. The same three the app's Total P/L adds.
+      const signedZ = (n: number) => Math.abs(n) < 0.005 ? usd(0) : signedUsd(n);
       const pnlRows = [
         ...(pos ? [{ label: 'กำไรที่ยังไม่ขาย', value: `${signedUsd(pos.pnl)} (${signedPct(pos.pnlPct)})`, tone: pos.pnl }] : []),
-        { label: 'กำไรที่ขายแล้ว', value: signedUsd(realized), tone: realized },
-        { label: 'เงินปันผล (สุทธิ)', value: signedUsd(divNet), tone: divNet },
-        { label: 'กำไร/ขาดทุนรวม', value: signedUsd(total), tone: total, strong: true },
+        { label: 'กำไรที่ขายแล้ว', value: signedZ(realized), tone: realized },
+        { label: 'เงินปันผล (สุทธิ)', value: signedZ(divNet), tone: divNet },
+        { label: 'กำไร/ขาดทุนรวม', value: signedZ(total), tone: total, strong: true },
       ];
       if (pos) {
         const since = lots.length ? lots[lots.length - 1].date : null;

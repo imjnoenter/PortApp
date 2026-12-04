@@ -74,15 +74,35 @@ function stage(w: number, h: number) {
   return { c, tone, text, box, done };
 }
 const logos = new Map<string, Promise<HTMLImageElement | null>>();
+// The page shows the same logos in plain <img> tags, and a browser (Safari above all) may answer a
+// later request for the picture from that cached copy, which a canvas is not allowed to read: the
+// logo then fails and the card falls back to a letter. So the card fetches its own copy, under an
+// address of its own so no cached copy can answer for it, and draws it from a local blob. If that
+// fails it tries the plain way once; a failure is not remembered, so the next share tries again.
+const imageFrom = (src: string, cors: boolean) => new Promise<HTMLImageElement | null>(res => {
+  const img = new Image();
+  if (cors) img.crossOrigin = 'anonymous';
+  img.onload = () => res(img); img.onerror = () => res(null);
+  img.src = src;
+});
+async function fetchLogo(sym: string): Promise<HTMLImageElement | null> {
+  const url = `https://financialmodelingprep.com/image-stock/${encodeURIComponent(sym)}.png`;
+  try {
+    const r = await fetch(`${url}?card=1`, { mode: 'cors', cache: 'no-store' });
+    if (r.ok) {
+      const blob = await r.blob();
+      if (blob.size) {
+        const img = await imageFrom(URL.createObjectURL(blob), false);
+        if (img) return img;
+      }
+    }
+  } catch { /* fall through */ }
+  return imageFrom(`${url}?card=2`, true);
+}
 function loadLogo(sym: string) {
   let p = logos.get(sym);
   if (!p) {
-    p = new Promise(res => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => res(img); img.onerror = () => res(null);
-      img.src = `https://financialmodelingprep.com/image-stock/${encodeURIComponent(sym)}.png`;
-    });
+    p = fetchLogo(sym).then(img => { if (!img) logos.delete(sym); return img; });
     logos.set(sym, p);
   }
   return p;
@@ -222,10 +242,11 @@ export async function drawSymbolCard(d: SymbolCard): Promise<Blob> {
   // The card is as tall as what it has to say: a watchlist name with no targets is a shorter picture.
   // Panels side by side share one height: the taller one's, so every row shows.
   const panelH = (pn: CardPanel) => 46 + (pn.hero ? 132 : 0) + (pn.gauge ? 152 : 0) + pn.rows.reduce((h, r) => h + (r.strong ? 50 : 40), 0) + 34;
-  const HEAD = 318, CHART = 372, RETS = rets.length ? 124 : 0, PANEL = panels.length ? Math.max(...panels.map(panelH)) + 28 : 0, RANGE = d.range ? 128 : 0, FOOT = 86;
+  const HEAD = 318, CHART = 420, RETS = rets.length ? 124 : 0, PANEL = panels.length ? Math.max(...panels.map(panelH)) + 28 : 0, RANGE = d.range ? 128 : 0, FOOT = 86;
   const H = HEAD + CHART + RETS + PANEL + RANGE + FOOT;
   const { c, tone, text, box, done } = stage(W, H);
-  const hue = (n: number | null | undefined) => n == null ? tone.ink : n >= 0 ? tone.gain : tone.loss;
+  // Nothing gained or lost is no colour at all, not green.
+  const hue = (n: number | null | undefined) => n == null || Math.abs(n) < 0.005 ? tone.ink : n > 0 ? tone.gain : tone.loss;
   const width = (str: string, font: string) => { c.font = font; return c.measureText(str).width; };
   const fit = (str: string, font: string, max: number) => {
     if (width(str, font) <= max) return str;
@@ -267,7 +288,7 @@ export async function drawSymbolCard(d: SymbolCard): Promise<Blob> {
     const showAvg = d.avg != null && d.avg > lo * 0.6 && d.avg < hi * 1.4;
     let a = lo, b = hi;
     if (showAvg) { a = Math.min(a, d.avg!); b = Math.max(b, d.avg!); }
-    const span = b - a || 1, gt = top + 74, gb = top + ch - 54, gl = M + pad, gr = M + cw - pad - 120;
+    const span = b - a || 1, gt = top + 100, gb = top + ch - 96, gl = M + pad, gr = M + cw - pad - 120;
     const x = (i: number) => gl + i / (n - 1) * (gr - gl);
     const y = (v: number) => gt + (1 - (v - a) / span) * (gb - gt);
     const up = pts[n - 1].v >= pts[0].v, lineColor = up ? tone.gain : tone.loss;
