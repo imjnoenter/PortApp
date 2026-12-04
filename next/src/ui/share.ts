@@ -49,7 +49,8 @@ export interface CardPanel {
   hero?: { value: string; note?: string; tone?: number };
   /** Price against fair value: 1 is fair, under is cheap. */
   gauge?: { ratio: number; band: 'under' | 'fair' | 'over'; word: string; note: string; cheap: string; dear: string };
-  rows: { label: string; value: string; tone?: number }[];
+  /** A strong row is a total: drawn larger, under a heavier rule. */
+  rows: { label: string; value: string; tone?: number; strong?: boolean }[];
 }
 
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -108,7 +109,7 @@ const signed = (n: number, dp = 2) => (n > 0 ? '+' : '') + n.toFixed(dp) + '%';
 // The daily card is a picture for Thai readers and is always in Thai, like the card it replaces:
 // the wording is fixed here and does not follow the app's language switch.
 const TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
-const thaiDate = (day: string) => { const [y, m, d] = day.split('-').map(Number); return `${d} ${TH_MONTHS[m - 1]} ${y + 543}`; };
+export const thaiDate = (day: string) => { const [y, m, d] = day.split('-').map(Number); return `${d} ${TH_MONTHS[m - 1]} ${y + 543}`; };
 const NOTE = { 'paid-in': 'เทียบเงินบาทที่ใส่เข้าไป', converted: 'แปลงจากผลตอบแทนดอลลาร์' };
 const plus = (n: number) => n >= 0 ? '+' : '−';
 const usdAbs = (n: number) => '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -219,7 +220,9 @@ export async function drawSymbolCard(d: SymbolCard): Promise<Blob> {
   const rets = d.returns.filter(r => r.v != null) as { label: string; v: number }[];
   const panels = d.panels.slice(0, 2);
   // The card is as tall as what it has to say: a watchlist name with no targets is a shorter picture.
-  const HEAD = 318, CHART = 372, RETS = rets.length ? 124 : 0, PANEL = panels.length ? 372 : 0, RANGE = d.range ? 128 : 0, FOOT = 86;
+  // Panels side by side share one height: the taller one's, so every row shows.
+  const panelH = (pn: CardPanel) => 46 + (pn.hero ? 132 : 0) + (pn.gauge ? 152 : 0) + pn.rows.reduce((h, r) => h + (r.strong ? 50 : 40), 0) + 34;
+  const HEAD = 318, CHART = 372, RETS = rets.length ? 124 : 0, PANEL = panels.length ? Math.max(...panels.map(panelH)) + 28 : 0, RANGE = d.range ? 128 : 0, FOOT = 86;
   const H = HEAD + CHART + RETS + PANEL + RANGE + FOOT;
   const { c, tone, text, box, done } = stage(W, H);
   const hue = (n: number | null | undefined) => n == null ? tone.ink : n >= 0 ? tone.gain : tone.loss;
@@ -354,13 +357,14 @@ export async function drawSymbolCard(d: SymbolCard): Promise<Blob> {
       let y = y0 + 46;
       if (pn.hero) {
         text(fit(pn.hero.value, `750 50px ${DISPLAY}`, R - L), L, y + 64, `750 50px ${DISPLAY}`, tone.ink);
-        if (pn.hero.note) text(fit(pn.hero.note, `600 26px ${BODY}`, R - L), L, y + 102, `600 26px ${BODY}`, hue(pn.hero.tone));
+        if (pn.hero.note) text(fit(pn.hero.note, `600 26px ${BODY}`, R - L), L, y + 102, `600 26px ${BODY}`, pn.hero.tone == null ? tone.muted : hue(pn.hero.tone));
         y += 132;
       }
       if (pn.gauge) {
         const g = pn.gauge, col = g.band === 'under' ? tone.gain : g.band === 'over' ? tone.loss : tone.honey;
-        text(g.word, L, y + 60, `750 44px ${DISPLAY}`, col);
-        text(g.note, R, y + 60, `600 24px ${BODY}`, tone.muted, 'right');
+        // The note sits on the panel's title line: beside the word it collides with a long one (Thai).
+        text(fit(g.word, `750 44px ${DISPLAY}`, R - L), L, y + 60, `750 44px ${DISPLAY}`, col);
+        text(g.note, R, y, `600 24px ${BODY}`, tone.muted, 'right');
         // Cheap to dear, half fair value to one and a half times it; the fair band in the middle.
         const by = y + 90, bl = L, br = R, at = (r: number) => bl + (Math.min(1.5, Math.max(0.5, r)) - 0.5) * (br - bl);
         c.save(); c.globalAlpha = 0.3;
@@ -375,12 +379,14 @@ export async function drawSymbolCard(d: SymbolCard): Promise<Blob> {
         text(g.dear, br, by + 44, `500 20px ${BODY}`, tone.muted, 'right');
         y += 152;
       }
-      const room = Math.floor((y0 + ph - 20 - y) / 40);
-      pn.rows.slice(0, Math.max(0, room)).forEach((r, k) => {
-        const ry = y + 34 + k * 40;
-        if (k) { c.fillStyle = tone.line; c.fillRect(L, ry - 28, R - L, 1); }
-        const vf = `650 26px ${DISPLAY}`, vw = width(r.value, vf);
-        text(fit(r.label, `500 24px ${BODY}`, R - L - vw - 16), L, ry, `500 24px ${BODY}`, tone.muted);
+      let ry = y;
+      pn.rows.forEach((r, k) => {
+        ry += r.strong ? 50 : 40;
+        if (r.strong) { c.fillStyle = tone.ink2; c.fillRect(L, ry - 34, R - L, 2); }
+        else if (k) { c.fillStyle = tone.line; c.fillRect(L, ry - 28, R - L, 1); }
+        const vf = r.strong ? `750 30px ${DISPLAY}` : `650 26px ${DISPLAY}`, vw = width(r.value, vf);
+        const lf = r.strong ? `650 24px ${BODY}` : `500 24px ${BODY}`;
+        text(fit(r.label, lf, R - L - vw - 16), L, ry, lf, r.strong ? tone.ink : tone.muted);
         text(r.value, R, ry, vf, r.tone == null ? tone.ink : hue(r.tone), 'right');
       });
     });

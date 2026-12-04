@@ -12,7 +12,7 @@
   import Seg from './parts/Seg.svelte';
   import Valuation from './parts/Valuation.svelte';
   import { planLevels } from './workspace.svelte.ts';
-  import { drawSymbolCard, type CardPanel } from './share.ts';
+  import { drawSymbolCard, thaiDate, type CardPanel } from './share.ts';
   import { PERIODS } from '../data/sheets.ts';
   import { blendedFair, consensus, verdict } from '../core/valuation.ts';
   import { parseStyle } from '../core/style.ts';
@@ -133,6 +133,10 @@
     if (drawing) return;
     drawing = true;
     try {
+      // The picture is always in Thai, whatever the app is set to, like the daily card.
+      const TH_PERIOD = { '1M': '1 เดือน', '3M': '3 เดือน', YTD: 'ต้นปีนี้', '1Y': '1 ปี', '3Y': '3 ปี', '5Y': '5 ปี' } as const;
+      const TH_SIZE = ['หุ้นใหญ่', 'หุ้นกลาง', 'หุ้นเล็ก'], TH_STYLE = ['เน้นคุณค่า', 'ผสม', 'เน้นเติบโต'];
+      const TH_MOAT: Record<string, string> = { Wide: 'คูเมืองกว้าง', Narrow: 'คูเมืองแคบ' };
       const tg = app.targets[sym], rt = app.ratings[sym];
       const fair = blendedFair(tg), v = verdict(price, fair?.value), cons = consensus(tg);
       const upTo = (x: number) => price ? ` (${signedPct((x / price - 1) * 100, 1)})` : '';
@@ -140,50 +144,61 @@
       const etf = app.etf[sym];
       const returns = PERIODS.map(per => {
         const f = per === 'YTD' ? etf?.ytdReturn : etf?.trailingReturns?.[per];
-        return { label: per, v: f != null ? f * 100 : app.returns[sym]?.[per] ?? null };
+        return { label: TH_PERIOD[per], v: f != null ? f * 100 : app.returns[sym]?.[per] ?? null };
       });
       const panels: CardPanel[] = [];
+      // Every part of the profit, and the total they add up to: unrealized on what is held, realized on
+      // what was sold, dividends after withholding. The same three the app's Total P/L adds.
+      const pnlRows = [
+        ...(pos ? [{ label: 'กำไรที่ยังไม่ขาย', value: `${signedUsd(pos.pnl)} (${signedPct(pos.pnlPct)})`, tone: pos.pnl }] : []),
+        { label: 'กำไรที่ขายแล้ว', value: signedUsd(realized), tone: realized },
+        { label: 'เงินปันผล (สุทธิ)', value: signedUsd(divNet), tone: divNet },
+        { label: 'กำไร/ขาดทุนรวม', value: signedUsd(total), tone: total, strong: true },
+      ];
       if (pos) {
         const since = lots.length ? lots[lots.length - 1].date : null;
         panels.push({
-          title: t('Your position'),
-          hero: { value: usd(pos.currentValue), note: `${signedUsd(pos.pnl)} (${signedPct(pos.pnlPct)})`, tone: pos.pnl },
+          title: 'ที่ถืออยู่',
+          hero: { value: usd(pos.currentValue), note: `${qty(pos.qty)} หุ้น @ ${usd(pos.avgPrice)}` },
           rows: [
-            { label: t('Shares'), value: `${qty(pos.qty)} @ ${usd(pos.avgPrice)}` },
-            { label: t('Weight'), value: pct(pos.weightPct, 1) + (pos.target ? ` / ${pct(pos.target * 100, 1)}` : '') },
-            ...(sold.length || divs.length ? [{ label: t('Total return'), value: signedUsd(total), tone: total }] : []),
-            ...(since ? [{ label: t('Held since'), value: date(since) }] : []),
+            { label: pos.target ? 'สัดส่วน / เป้า' : 'สัดส่วน', value: pct(pos.weightPct, 1) + (pos.target ? ` / ${pct(pos.target * 100, 1)}` : '') },
+            ...(since ? [{ label: 'ถือตั้งแต่', value: thaiDate(since) }] : []),
+            ...pnlRows,
           ],
         });
+      } else if (sold.length || divs.length) {
+        // Sold out: what the holding made while it was held.
+        panels.push({ title: 'เคยถือ', hero: { value: signedUsd(total), note: 'กำไร/ขาดทุนรวม', tone: total }, rows: pnlRows.slice(0, -1) });
       }
       if (fair || cons || rt?.buyPct != null) {
         panels.push({
-          title: t('Valuation'),
+          title: 'ราคาเทียบมูลค่า',
           ...(v && fair ? { gauge: {
             ratio: v.ratio, band: v.band,
-            word: v.band === 'under' ? t('Undervalued') : v.band === 'over' ? t('Overvalued') : t('Fairly valued'),
-            note: `${pct(v.ratio * 100, 0)} ${t('of fair')}`, cheap: t('Cheap'), dear: t('Dear'),
+            word: v.band === 'under' ? 'ต่ำกว่ามูลค่า' : v.band === 'over' ? 'สูงกว่ามูลค่า' : 'ราคาเหมาะสม',
+            note: `${pct(v.ratio * 100, 0)} ของมูลค่า`, cheap: 'ถูก', dear: 'แพง',
           } } : {}),
           rows: [
-            ...(fair ? [{ label: t('Fair value'), value: usd(fair.value) + upTo(fair.value), tone: fair.value - (price ?? 0) }] : []),
-            ...(cons ? [{ label: t('Analyst target'), value: usd(cons) + upTo(cons), tone: cons - (price ?? 0) }] : []),
+            ...(fair ? [{ label: 'มูลค่าเหมาะสม', value: usd(fair.value) + upTo(fair.value), tone: fair.value - (price ?? 0) }] : []),
+            ...(cons ? [{ label: 'เป้านักวิเคราะห์', value: usd(cons) + upTo(cons), tone: cons - (price ?? 0) }] : []),
             ...(tg?.ms ? [{ label: 'Morningstar', value: usd(tg.ms) + upTo(tg.ms), tone: tg.ms - (price ?? 0) }] : []),
-            ...(rt?.buyPct != null ? [{ label: t('Analysts saying buy'), value: `${pct(rt.buyPct, 0)}${rt.analysts ? ` · ${rt.analysts}` : ''}` }] : []),
+            ...(rt?.buyPct != null ? [{ label: 'แนะนำซื้อ', value: `${pct(rt.buyPct, 0)}${rt.analysts ? ` จาก ${rt.analysts} คน` : ''}` }] : []),
           ],
         });
       }
       const hi = quote?.high52 ?? pos?.high52 ?? watch?.high52 ?? null, lo = quote?.low52 ?? pos?.low52 ?? watch?.low52 ?? null;
       const earn = app.calendar.filter(e => e.symbol === sym && e.earnings && e.earnings >= app.today).map(e => e.earnings!).sort()[0];
-      const style = parseStyle(rt?.style)?.label;
+      const st = parseStyle(rt?.style), style = st ? `${TH_SIZE[st.size]} ${TH_STYLE[st.style]}` : null;
       const blob = await drawSymbolCard({
-        symbol: sym, name: info?.name || '', price: usd(price), dayPct, dayLabel: app.dayWord(sym),
+        symbol: sym, name: info?.name || '', price: usd(price), dayPct,
+        dayLabel: (quote?.day ?? app.today) === app.today ? 'วันนี้' : thaiDate(quote!.day!),
         stars: rt?.stars ?? null,
-        tags: [info?.sector, style, rt?.moat && rt.moat !== 'None' ? `${rt.moat} ${t('moat')}` : null].filter((x): x is string => !!x),
+        tags: [info?.sector, style, rt?.moat ? TH_MOAT[rt.moat] ?? null : null].filter((x): x is string => !!x),
         points, avg: pos?.avgPrice ?? null, marks,
-        labels: { avg: t('Avg cost'), buy: t('Buy'), sell: t('Sell'), chart: t('Last year'), range: t('52-week range'), low: t('Low'), high: t('High') },
+        labels: { avg: 'ต้นทุนเฉลี่ย', buy: 'ซื้อ', sell: 'ขาย', chart: 'ย้อนหลัง 1 ปี', range: 'ช่วงราคา 52 สัปดาห์', low: 'ต่ำสุด', high: 'สูงสุด' },
         returns, panels,
-        range: hi && lo && price ? { lo, hi, price, note: earn ? `${t('Earnings')} ${date(earn)}` : undefined } : null,
-        foot: `${date(app.today)} · ${t('Prices in USD')}`,
+        range: hi && lo && price ? { lo, hi, price, note: earn ? `ประกาศงบ ${thaiDate(earn)}` : undefined } : null,
+        foot: `ข้อมูล ณ ${thaiDate(app.today)} · ราคาเป็นดอลลาร์สหรัฐ`,
       });
       app.dialog = { kind: 'share', blob, name: `${sym}-${app.today}.png` };
     } finally { drawing = false; }
