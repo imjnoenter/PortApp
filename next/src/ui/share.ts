@@ -25,15 +25,31 @@ export interface DayCard {
 }
 export interface SymbolCard {
   symbol: string; name: string; price: string; dayPct: number | null; dayLabel: string;
+  /** Sector, style and the like, drawn as pills under the name. */
+  tags: string[];
+  /** Morningstar's stars, 1-5, drawn as the first pill. */
+  stars: number | null;
   /** The closes to draw, oldest first, with their dates so trades can be placed on them. */
   points: { d: string; v: number }[];
   /** Average cost, drawn as a line across the chart. */
   avg: number | null;
   /** Buys and sales, each marked on the close of its day. */
   marks: { d: string; type: string }[];
-  labels: { avg: string; buy: string; sell: string };
-  /** Two rows of figures under the chart. */
-  facts: { label: string; value: string; note?: string; tone?: number }[][];
+  labels: { avg: string; buy: string; sell: string; chart: string; range: string; low: string; high: string };
+  /** Trailing returns in percent, one cell each; null cells are left out. */
+  returns: { label: string; v: number | null }[];
+  /** Up to two panels side by side: the holding, and what the targets say. */
+  panels: CardPanel[];
+  /** The 52-week range with today's price in it, and a note for its right end (next earnings). */
+  range: { lo: number; hi: number; price: number; note?: string } | null;
+  foot: string;
+}
+export interface CardPanel {
+  title: string;
+  hero?: { value: string; note?: string; tone?: number };
+  /** Price against fair value: 1 is fair, under is cheap. */
+  gauge?: { ratio: number; band: 'under' | 'fair' | 'over'; word: string; note: string; cheap: string; dear: string };
+  rows: { label: string; value: string; tone?: number }[];
 }
 
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -199,51 +215,86 @@ export async function drawDayCard(d: DayCard): Promise<Blob> {
 
 export async function drawSymbolCard(d: SymbolCard): Promise<Blob> {
   await document.fonts.ready;
-  const W = 1080, H = 1080, M = 72;
+  const W = 1080, M = 64, cw = W - M * 2;
+  const rets = d.returns.filter(r => r.v != null) as { label: string; v: number }[];
+  const panels = d.panels.slice(0, 2);
+  // The card is as tall as what it has to say: a watchlist name with no targets is a shorter picture.
+  const HEAD = 318, CHART = 372, RETS = rets.length ? 124 : 0, PANEL = panels.length ? 372 : 0, RANGE = d.range ? 128 : 0, FOOT = 86;
+  const H = HEAD + CHART + RETS + PANEL + RANGE + FOOT;
   const { c, tone, text, box, done } = stage(W, H);
-  await drawLogo(c, d.symbol, M, 78, 112, tone.card);
-  text(d.symbol, M + 136, 168, `800 104px ${DISPLAY}`, tone.ink);
-  text(d.name.length > 40 ? d.name.slice(0, 39) + '…' : d.name, M, 246, `500 32px ${BODY}`, tone.muted);
-  text(d.price, W - M, 150, `700 76px ${DISPLAY}`, tone.ink, 'right');
-  if (d.dayPct != null) text(`${signed(d.dayPct)} ${d.dayLabel}`, W - M, 210, `600 36px ${BODY}`, d.dayPct >= 0 ? tone.gain : tone.loss, 'right');
+  const hue = (n: number | null | undefined) => n == null ? tone.ink : n >= 0 ? tone.gain : tone.loss;
+  const width = (str: string, font: string) => { c.font = font; return c.measureText(str).width; };
+  const fit = (str: string, font: string, max: number) => {
+    if (width(str, font) <= max) return str;
+    while (str.length > 1 && width(str + '…', font) > max) str = str.slice(0, -1);
+    return str + '…';
+  };
 
-  // ── The chart: the price line, the average cost across it, and a dot for every buy and sale ──
-  const top = 290, ch = 400, cw = W - M * 2, pad = 36;
-  box(M, top, cw, ch + 66, 32, tone.card);
+  // ── Who: logo, symbol and name on the left; price and the day on the right ──
+  await drawLogo(c, d.symbol, M, 58, 108, tone.card);
+  const priceFont = `750 72px ${DISPLAY}`, priceW = width(d.price, priceFont);
+  let symSize = 96;
+  while (symSize > 56 && width(d.symbol, `800 ${symSize}px ${DISPLAY}`) > cw - 132 - priceW - 40) symSize -= 4;
+  text(d.symbol, M + 132, 146, `800 ${symSize}px ${DISPLAY}`, tone.ink);
+  text(d.price, W - M, 128, priceFont, tone.ink, 'right');
+  if (d.dayPct != null) text(`${signed(d.dayPct)} ${d.dayLabel}`, W - M, 182, `600 32px ${BODY}`, hue(d.dayPct), 'right');
+  text(fit(d.name, `500 30px ${BODY}`, cw - 260), M, 218, `500 30px ${BODY}`, tone.muted);
+
+  // Pills: the stars first, then the tags, as many as fit on one line.
+  let px = M;
+  const pill = (label: string, color: string, font = `600 24px ${BODY}`) => {
+    const w = width(label, font) + 36;
+    if (px + w > W - M) return;
+    box(px, 244, w, 46, 23, tone.card);
+    text(label, px + 18, 275, font, color);
+    px += w + 12;
+  };
+  if (d.stars) pill('★'.repeat(d.stars) + '☆'.repeat(5 - d.stars), tone.honey, `600 24px ${BODY}`);
+  for (const tg of d.tags) pill(tg, tone.ink2);
+
+  // ── The chart: a year of closes over a soft fill, the cost line, every trade, highs and lows named ──
+  let y0 = HEAD;
+  const ch = CHART - 32, pad = 34, top = y0;
+  box(M, top, cw, ch, 32, tone.card);
+  text(d.labels.chart, M + pad, top + 46, `500 24px ${BODY}`, tone.muted);
   const pts = d.points, n = pts.length;
-  let keyX = M + pad;
   if (n > 1) {
-    let lo = Infinity, hi = -Infinity;
-    for (const p of pts) { if (p.v < lo) lo = p.v; if (p.v > hi) hi = p.v; }
-    // The cost line stretches the scale only when it is near the prices; far off, it would flatten them.
+    let lo = Infinity, hi = -Infinity, iLo = 0, iHi = 0;
+    pts.forEach((p, i) => { if (p.v < lo) { lo = p.v; iLo = i; } if (p.v > hi) { hi = p.v; iHi = i; } });
     const showAvg = d.avg != null && d.avg > lo * 0.6 && d.avg < hi * 1.4;
-    if (showAvg) { lo = Math.min(lo, d.avg!); hi = Math.max(hi, d.avg!); }
-    const span = hi - lo || 1;
-    const x = (i: number) => M + pad + i / (n - 1) * (cw - pad * 2);
-    const y = (v: number) => top + pad + (1 - (v - lo) / span) * (ch - pad * 2);
+    let a = lo, b = hi;
+    if (showAvg) { a = Math.min(a, d.avg!); b = Math.max(b, d.avg!); }
+    const span = b - a || 1, gt = top + 74, gb = top + ch - 54, gl = M + pad, gr = M + cw - pad - 120;
+    const x = (i: number) => gl + i / (n - 1) * (gr - gl);
+    const y = (v: number) => gt + (1 - (v - a) / span) * (gb - gt);
+    const up = pts[n - 1].v >= pts[0].v, lineColor = up ? tone.gain : tone.loss;
+
+    // The fill: the line's own colour fading to nothing at the floor.
+    const grad = c.createLinearGradient(0, gt, 0, gb);
+    c.save();
+    c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(x(i), y(p.v)) : c.moveTo(x(i), y(p.v)));
+    c.lineTo(x(n - 1), gb); c.lineTo(x(0), gb); c.closePath();
+    grad.addColorStop(0, lineColor); grad.addColorStop(1, tone.card);
+    c.globalAlpha = 0.16; c.fillStyle = grad; c.fill();
+    c.restore();
 
     if (showAvg) {
-      c.save();
-      c.strokeStyle = tone.accent; c.lineWidth = 3; c.setLineDash([12, 9]);
-      c.beginPath(); c.moveTo(M + pad, y(d.avg!)); c.lineTo(M + cw - pad, y(d.avg!)); c.stroke();
-      c.restore();
+      c.save(); c.strokeStyle = tone.accent; c.lineWidth = 3; c.setLineDash([12, 9]);
+      c.beginPath(); c.moveTo(gl, y(d.avg!)); c.lineTo(gr, y(d.avg!)); c.stroke(); c.restore();
     }
-    c.strokeStyle = tone.ink; c.lineWidth = 4; c.lineJoin = 'round'; c.beginPath();
-    pts.forEach((p, i) => { if (i) c.lineTo(x(i), y(p.v)); else c.moveTo(x(i), y(p.v)); });
+    c.strokeStyle = lineColor; c.lineWidth = 4; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath();
+    pts.forEach((p, i) => i ? c.lineTo(x(i), y(p.v)) : c.moveTo(x(i), y(p.v)));
     c.stroke();
 
-    // The cost itself, on the line at its right end, on a patch of the card so the line and the
-    // price line stop short of it instead of running through the figures.
-    if (showAvg) {
-      const label = usdAbs(d.avg!), font = `700 26px ${DISPLAY}`;
-      c.font = font;
-      const w = c.measureText(label).width, ly = y(d.avg!);
-      const right = M + cw - pad;
-      box(right - w - 16, ly - 20, w + 22, 40, 10, tone.card);
-      text(label, right - 5, ly + 9, font, tone.accent, 'right');
-    }
+    // The year's high and low, named where they happened.
+    const tagAt = (i: number, above: boolean, label: string) => {
+      const f = `600 22px ${BODY}`, str = `${label} ${usdAbs(pts[i].v)}`, w = width(str, f);
+      const tx = Math.min(Math.max(x(i) - w / 2, gl), gr - w), ty = above ? y(pts[i].v) - 16 : y(pts[i].v) + 34;
+      text(str, tx, ty, f, tone.muted);
+    };
+    if (iHi !== n - 1) tagAt(iHi, true, d.labels.high);
+    if (iLo !== n - 1) tagAt(iLo, false, d.labels.low);
 
-    // Same placing as the chart in the app: the last close on or before the trade's market day.
     let buys = 0, sells = 0;
     for (const mk of d.marks) {
       if (mk.d < pts[0].d) continue;
@@ -255,26 +306,108 @@ export async function drawSymbolCard(d: SymbolCard): Promise<Blob> {
       c.beginPath(); c.arc(x(i), y(pts[i].v), 7.5, 0, Math.PI * 2); c.fillStyle = buy ? tone.accent : tone.honey; c.fill();
     }
 
-    // The key names only what is actually drawn.
-    const font = `500 24px ${BODY}`, ky = top + ch + 34;
-    const key = (label: string, mark: () => void, w: number) => { mark(); text(label, keyX + w + 10, ky, font, tone.muted); c.font = font; keyX += w + 10 + c.measureText(label).width + 30; };
-    const dot = (color: string) => () => { c.beginPath(); c.arc(keyX + 8, ky - 8, 8, 0, Math.PI * 2); c.fillStyle = color; c.fill(); };
-    if (buys) key(d.labels.buy, dot(tone.accent), 16);
-    if (sells) key(d.labels.sell, dot(tone.honey), 16);
-    if (showAvg) key(d.labels.avg, () => { c.save(); c.strokeStyle = tone.accent; c.lineWidth = 3; c.setLineDash([8, 6]); c.beginPath(); c.moveTo(keyX, ky - 8); c.lineTo(keyX + 34, ky - 8); c.stroke(); c.restore(); }, 34);
+    // Today: a dot on the end of the line and the price beside it; the cost under or over it.
+    const ly = y(pts[n - 1].v);
+    c.beginPath(); c.arc(gr, ly, 12, 0, Math.PI * 2); c.fillStyle = tone.card; c.fill();
+    c.beginPath(); c.arc(gr, ly, 8, 0, Math.PI * 2); c.fillStyle = lineColor; c.fill();
+    const nowF = `750 26px ${DISPLAY}`, nowS = usdAbs(pts[n - 1].v);
+    box(gr + 18, ly - 21, width(nowS, nowF) + 20, 42, 12, lineColor);
+    text(nowS, gr + 28, ly + 9, nowF, tone.card);
+    if (showAvg) {
+      let ay = y(d.avg!);
+      if (Math.abs(ay - ly) < 44) ay = ay >= ly ? ly + 44 : ly - 44;
+      text(usdAbs(d.avg!), gr + 28, ay + 9, `700 24px ${DISPLAY}`, tone.accent);
+    }
+
+    const font = `500 22px ${BODY}`, ky = top + ch - 20;
+    let kx = M + pad;
+    const key = (label: string, mark: () => void, w: number) => { mark(); text(label, kx + w + 10, ky, font, tone.muted); kx += w + 10 + width(label, font) + 28; };
+    const dot = (color: string) => () => { c.beginPath(); c.arc(kx + 7, ky - 7, 7, 0, Math.PI * 2); c.fillStyle = color; c.fill(); };
+    if (buys) key(d.labels.buy, dot(tone.accent), 14);
+    if (sells) key(d.labels.sell, dot(tone.honey), 14);
+    if (showAvg) key(d.labels.avg, () => { c.save(); c.strokeStyle = tone.accent; c.lineWidth = 3; c.setLineDash([8, 6]); c.beginPath(); c.moveTo(kx, ky - 7); c.lineTo(kx + 30, ky - 7); c.stroke(); c.restore(); }, 30);
+    const chg = (pts[n - 1].v / pts[0].v - 1) * 100;
+    text(signed(chg, 1), M + cw - pad, top + 46, `700 26px ${DISPLAY}`, hue(chg), 'right');
+  }
+  y0 += CHART;
+
+  // ── Trailing returns, one tinted cell each ──
+  if (rets.length) {
+    const gap = 12, w = (cw - gap * (rets.length - 1)) / rets.length;
+    rets.forEach((r, i) => {
+      const x = M + i * (w + gap);
+      box(x, y0, w, 96, 22, tone.card);
+      c.save(); c.globalAlpha = Math.min(0.28, 0.06 + Math.abs(r.v) / 100 * 0.6); box(x, y0, w, 96, 22, hue(r.v)); c.restore();
+      text(r.label, x + w / 2, y0 + 36, `600 22px ${BODY}`, tone.muted, 'center');
+      text(signed(r.v, Math.abs(r.v) >= 100 ? 0 : 1), x + w / 2, y0 + 76, `750 30px ${DISPLAY}`, hue(r.v), 'center');
+    });
+    y0 += RETS;
   }
 
-  // ── The position, in two rows ──
-  d.facts.forEach((row, r) => {
-    const fw = cw / Math.max(1, row.length), y0 = 812 + r * 116;
-    row.forEach((f, i) => {
-      const x = M + i * fw, color = f.tone == null ? tone.ink : f.tone >= 0 ? tone.gain : tone.loss, font = `700 44px ${DISPLAY}`;
-      text(f.label, x, y0, `500 26px ${BODY}`, tone.muted);
-      text(f.value, x, y0 + 54, font, color);
-      // The second figure goes under the first, not beside it: three columns leave no room for both on a line.
-      if (f.note) text(f.note, x, y0 + 92, `600 26px ${BODY}`, color);
+  // ── The panels: the holding on the left, the valuation on the right ──
+  if (panels.length) {
+    const gap = 20, pw = (cw - gap * (panels.length - 1)) / panels.length, ph = PANEL - 28;
+    panels.forEach((pn, i) => {
+      const x = M + i * (pw + gap), L = x + 32, R = x + pw - 32;
+      box(x, y0, pw, ph, 28, tone.card);
+      text(pn.title, L, y0 + 46, `600 24px ${BODY}`, tone.muted);
+      let y = y0 + 46;
+      if (pn.hero) {
+        text(fit(pn.hero.value, `750 50px ${DISPLAY}`, R - L), L, y + 64, `750 50px ${DISPLAY}`, tone.ink);
+        if (pn.hero.note) text(fit(pn.hero.note, `600 26px ${BODY}`, R - L), L, y + 102, `600 26px ${BODY}`, hue(pn.hero.tone));
+        y += 132;
+      }
+      if (pn.gauge) {
+        const g = pn.gauge, col = g.band === 'under' ? tone.gain : g.band === 'over' ? tone.loss : tone.honey;
+        text(g.word, L, y + 60, `750 44px ${DISPLAY}`, col);
+        text(g.note, R, y + 60, `600 24px ${BODY}`, tone.muted, 'right');
+        // Cheap to dear, half fair value to one and a half times it; the fair band in the middle.
+        const by = y + 90, bl = L, br = R, at = (r: number) => bl + (Math.min(1.5, Math.max(0.5, r)) - 0.5) * (br - bl);
+        c.save(); c.globalAlpha = 0.3;
+        box(bl, by, at(0.9) - bl - 3, 12, 6, tone.gain);
+        box(at(0.9), by, at(1.1) - at(0.9), 12, 6, tone.honey);
+        box(at(1.1) + 3, by, br - at(1.1) - 3, 12, 6, tone.loss);
+        c.restore();
+        const mx = at(g.ratio);
+        c.beginPath(); c.arc(mx, by + 6, 14, 0, Math.PI * 2); c.fillStyle = tone.card; c.fill();
+        c.beginPath(); c.arc(mx, by + 6, 10, 0, Math.PI * 2); c.fillStyle = col; c.fill();
+        text(g.cheap, bl, by + 44, `500 20px ${BODY}`, tone.muted);
+        text(g.dear, br, by + 44, `500 20px ${BODY}`, tone.muted, 'right');
+        y += 152;
+      }
+      const room = Math.floor((y0 + ph - 20 - y) / 40);
+      pn.rows.slice(0, Math.max(0, room)).forEach((r, k) => {
+        const ry = y + 34 + k * 40;
+        if (k) { c.fillStyle = tone.line; c.fillRect(L, ry - 28, R - L, 1); }
+        const vf = `650 26px ${DISPLAY}`, vw = width(r.value, vf);
+        text(fit(r.label, `500 24px ${BODY}`, R - L - vw - 16), L, ry, `500 24px ${BODY}`, tone.muted);
+        text(r.value, R, ry, vf, r.tone == null ? tone.ink : hue(r.tone), 'right');
+      });
     });
-  });
+    y0 += PANEL;
+  }
+
+  // ── The year's range, with today in it ──
+  if (d.range) {
+    const r = d.range, L = M, R = W - M;
+    text(d.labels.range, L, y0 + 24, `600 24px ${BODY}`, tone.muted);
+    if (r.note) text(r.note, R, y0 + 24, `600 24px ${BODY}`, tone.ink2, 'right');
+    const by = y0 + 50, f = Math.min(1, Math.max(0, (r.price - r.lo) / (r.hi - r.lo || 1)));
+    box(L, by, R - L, 14, 7, tone.line);
+    c.save(); c.globalAlpha = 0.55; box(L, by, Math.max(14, (R - L) * f), 14, 7, tone.accent); c.restore();
+    const mx = L + (R - L) * f;
+    c.beginPath(); c.arc(mx, by + 7, 15, 0, Math.PI * 2); c.fillStyle = tone.bg; c.fill();
+    c.beginPath(); c.arc(mx, by + 7, 11, 0, Math.PI * 2); c.fillStyle = tone.accent; c.fill();
+    text(usdAbs(r.lo), L, by + 52, `650 24px ${DISPLAY}`, tone.ink2);
+    text(usdAbs(r.hi), R, by + 52, `650 24px ${DISPLAY}`, tone.ink2, 'right');
+    const pctOf = `${Math.round(f * 100)}%`;
+    text(pctOf, Math.min(Math.max(mx, L + 140), R - 140), by + 52, `700 24px ${DISPLAY}`, tone.accent, 'center');
+    y0 += RANGE;
+  }
+
+  // ── Foot ──
+  c.fillStyle = tone.line; c.fillRect(M, H - FOOT + 14, cw, 2);
+  text(d.foot, M, H - 30, `500 22px ${BODY}`, tone.muted);
   return done();
 }
 

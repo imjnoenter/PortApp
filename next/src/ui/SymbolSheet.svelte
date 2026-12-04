@@ -12,7 +12,10 @@
   import Seg from './parts/Seg.svelte';
   import Valuation from './parts/Valuation.svelte';
   import { planLevels } from './workspace.svelte.ts';
-  import { drawSymbolCard } from './share.ts';
+  import { drawSymbolCard, type CardPanel } from './share.ts';
+  import { PERIODS } from '../data/sheets.ts';
+  import { blendedFair, consensus, verdict } from '../core/valuation.ts';
+  import { parseStyle } from '../core/style.ts';
 
   let { sym }: { sym: string } = $props();
 
@@ -130,21 +133,57 @@
     if (drawing) return;
     drawing = true;
     try {
+      const tg = app.targets[sym], rt = app.ratings[sym];
+      const fair = blendedFair(tg), v = verdict(price, fair?.value), cons = consensus(tg);
+      const upTo = (x: number) => price ? ` (${signedPct((x / price - 1) * 100, 1)})` : '';
+      // Trailing returns: a fund's own figure wins over the one worked out from prices, as on Positions.
+      const etf = app.etf[sym];
+      const returns = PERIODS.map(per => {
+        const f = per === 'YTD' ? etf?.ytdReturn : etf?.trailingReturns?.[per];
+        return { label: per, v: f != null ? f * 100 : app.returns[sym]?.[per] ?? null };
+      });
+      const panels: CardPanel[] = [];
+      if (pos) {
+        const since = lots.length ? lots[lots.length - 1].date : null;
+        panels.push({
+          title: t('Your position'),
+          hero: { value: usd(pos.currentValue), note: `${signedUsd(pos.pnl)} (${signedPct(pos.pnlPct)})`, tone: pos.pnl },
+          rows: [
+            { label: t('Shares'), value: `${qty(pos.qty)} @ ${usd(pos.avgPrice)}` },
+            { label: t('Weight'), value: pct(pos.weightPct, 1) + (pos.target ? ` / ${pct(pos.target * 100, 1)}` : '') },
+            ...(sold.length || divs.length ? [{ label: t('Total return'), value: signedUsd(total), tone: total }] : []),
+            ...(since ? [{ label: t('Held since'), value: date(since) }] : []),
+          ],
+        });
+      }
+      if (fair || cons || rt?.buyPct != null) {
+        panels.push({
+          title: t('Valuation'),
+          ...(v && fair ? { gauge: {
+            ratio: v.ratio, band: v.band,
+            word: v.band === 'under' ? t('Undervalued') : v.band === 'over' ? t('Overvalued') : t('Fairly valued'),
+            note: `${pct(v.ratio * 100, 0)} ${t('of fair')}`, cheap: t('Cheap'), dear: t('Dear'),
+          } } : {}),
+          rows: [
+            ...(fair ? [{ label: t('Fair value'), value: usd(fair.value) + upTo(fair.value), tone: fair.value - (price ?? 0) }] : []),
+            ...(cons ? [{ label: t('Analyst target'), value: usd(cons) + upTo(cons), tone: cons - (price ?? 0) }] : []),
+            ...(tg?.ms ? [{ label: 'Morningstar', value: usd(tg.ms) + upTo(tg.ms), tone: tg.ms - (price ?? 0) }] : []),
+            ...(rt?.buyPct != null ? [{ label: t('Analysts saying buy'), value: `${pct(rt.buyPct, 0)}${rt.analysts ? ` · ${rt.analysts}` : ''}` }] : []),
+          ],
+        });
+      }
+      const hi = quote?.high52 ?? pos?.high52 ?? watch?.high52 ?? null, lo = quote?.low52 ?? pos?.low52 ?? watch?.low52 ?? null;
+      const earn = app.calendar.filter(e => e.symbol === sym && e.earnings && e.earnings >= app.today).map(e => e.earnings!).sort()[0];
+      const style = parseStyle(rt?.style)?.label;
       const blob = await drawSymbolCard({
         symbol: sym, name: info?.name || '', price: usd(price), dayPct, dayLabel: app.dayWord(sym),
+        stars: rt?.stars ?? null,
+        tags: [info?.sector, style, rt?.moat && rt.moat !== 'None' ? `${rt.moat} ${t('moat')}` : null].filter((x): x is string => !!x),
         points, avg: pos?.avgPrice ?? null, marks,
-        labels: { avg: t('Avg cost'), buy: t('Buy'), sell: t('Sell') },
-        facts: [
-          ...(pos ? [[
-            { label: t('Shares'), value: qty(pos.qty) }, { label: t('Avg cost'), value: usd(pos.avgPrice) }, { label: t('Weight'), value: pct(pos.weightPct, 1) },
-          ]] : []),
-          [
-            // Each return in dollars, with the same amount in baht (at today's rate) under it.
-            ...(pos ? [{ label: t('Unrealized'), value: signedUsd(pos.pnl), note: `${signedBaht(pos.pnl * app.fx)} (${signedPct(pos.pnlPct)})`, tone: pos.pnl }] : []),
-            ...(sold.length ? [{ label: t('Realized'), value: signedUsd(realized), note: signedBaht(realized * app.fx), tone: realized }] : []),
-            ...(divs.length ? [{ label: t('Dividends'), value: signedUsd(divNet), note: signedBaht(divNet * app.fx), tone: divNet }] : []),
-          ],
-        ].filter(row => row.length),
+        labels: { avg: t('Avg cost'), buy: t('Buy'), sell: t('Sell'), chart: t('Last year'), range: t('52-week range'), low: t('Low'), high: t('High') },
+        returns, panels,
+        range: hi && lo && price ? { lo, hi, price, note: earn ? `${t('Earnings')} ${date(earn)}` : undefined } : null,
+        foot: `${date(app.today)} · ${t('Prices in USD')}`,
       });
       app.dialog = { kind: 'share', blob, name: `${sym}-${app.today}.png` };
     } finally { drawing = false; }
