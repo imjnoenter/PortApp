@@ -64,6 +64,29 @@ test('fifo: same-day buys compress, sells retire oldest first', () => {
   // a rolling average would have said (100+110+260)/4 = 117.5 for the remainder
 });
 
+test('fifo: a split multiplies held lots, keeps their cost, and only touches its own symbol', () => {
+  const txs = [
+    tx('2026-01-02', 'Buy', 'A', 1, 300),
+    tx('2026-01-05', 'Buy', 'A', 1, 360),
+    tx('2026-01-05', 'Buy', 'B', 2, 50),
+    tx('2026-01-06', 'Buy', 'A', 1, 330, 'Trade'),
+    tx('2026-01-09', 'Sell', 'A', 0.5, 400),          // before the split: half an old share
+    tx('2026-02-03', 'Sell', 'A', 1.5, 140),          // after: one and a half new shares
+  ];
+  const r = fifoWalk(txs, { A: { '2026-02-01': 3 } });
+  // Long-Term: 0.5@300 + 1@360 left before the split → 1.5@100 + 3@120 after; the sale takes the 1.5@100
+  const lt = fifoBasis(r, 'Long-Term', 'A', 3)!;
+  near(lt.qty, 3); near(lt.avg, 120);
+  near(r.sells[1].costOut, 150);
+  near(r.sells[1].tradeValue - r.sells[1].costOut, 1.5 * 140 - 150);
+  // The other portfolio's lot splits too; another symbol does not
+  near(fifoBasis(r, 'Trade', 'A', 3)!.avg, 110);
+  near(fifoBasis(r, 'Long-Term', 'B', 2)!.avg, 50);
+  near(lt.lots.reduce((s, l) => s + l[0] * l[1], 0), 360);   // total cost unchanged by the split
+  // Without the split, the post-split sale empties the old lots and the new share count is unaccounted for
+  assert.equal(fifoBasis(fifoWalk(txs), 'Long-Term', 'A', 3), null);
+});
+
 test('fifo: a sale bigger than the recorded lots realizes only what they cover', () => {
   const r = fifoWalk([tx('2026-01-02', 'Buy', 'A', 2, 100), tx('2026-01-09', 'Sell', 'A', 5, 150)]);
   near(r.sells[0].shares, 2);

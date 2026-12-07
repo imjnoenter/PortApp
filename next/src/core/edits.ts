@@ -43,7 +43,7 @@ export function replaceTx(state: Ledger, old: Tx, next: Tx | null) {
   const row = state.rows.find(mine);
   let qty = Math.max(0, (row?.qty || 0) + (next ? qtyDelta(next) : 0) - qtyDelta(old));
   if (qty < DUST) qty = 0;
-  const basis = qty ? fifoBasis(fifoWalk(txs), old.portfolio, old.ticker, qty) : null;
+  const basis = qty ? fifoBasis(fifoWalk(txs, state.splits), old.portfolio, old.ticker, qty) : null;
   const avg = qty ? basis?.avg ?? null : 0;
   const rows = row
     ? state.rows.map(r => mine(r) ? { ...r, qty, avgPrice: avg ?? r.avgPrice, basisFallback: undefined } : r)
@@ -57,11 +57,11 @@ export function replaceTx(state: Ledger, old: Tx, next: Tx | null) {
 // ── Moving shares between portfolios ─────────────────────────────────────────────────────────────
 /** No cash moves and nothing is realized: the shares cross at the cost they are carried at. */
 export function applyTransfer(
-  state: Pick<Ledger, 'rows' | 'txs'>, symbol: string, shares: number, from: string, to: string, now: { dateStr: string; time: string },
+  state: Pick<Ledger, 'rows' | 'txs' | 'splits'>, symbol: string, shares: number, from: string, to: string, now: { dateStr: string; time: string },
 ) {
   const src = state.rows.find(r => r.symbol === symbol && r.portfolio === from);
   const srcQty = src?.qty || 0;
-  const price = fifoBasis(fifoWalk(state.txs), from, symbol, srcQty)?.avg ?? (src?.avgPrice || 0);
+  const price = fifoBasis(fifoWalk(state.txs, state.splits), from, symbol, srcQty)?.avg ?? (src?.avgPrice || 0);
   const left = srcQty - shares;
   let rows = left <= 1e-6
     ? state.rows.filter(r => r !== src)

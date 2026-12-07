@@ -5,7 +5,7 @@
 import { feesOn } from './fees.ts';
 import type { Fees } from './fees.ts';
 import { DEFAULT_PORT, fifoAfterTrade } from './fifo.ts';
-import type { Basis } from './fifo.ts';
+import type { Basis, SplitMap } from './fifo.ts';
 import type { HoldingRow, PortfolioRow, Tx } from './types.ts';
 
 export type CashSource = 'FCD' | 'USD';
@@ -74,7 +74,7 @@ export function tradeEffect(
   return { tradeValue, fees, amount, oldQty, oldAvg, newQty, newAvg, sellAll, fcd, usd };
 }
 
-export interface Ledger { rows: readonly HoldingRow[]; registry: readonly PortfolioRow[]; txs: readonly Tx[] }
+export interface Ledger { rows: readonly HoldingRow[]; registry: readonly PortfolioRow[]; txs: readonly Tx[]; splits?: SplitMap }
 
 /** The same three collections with the trade applied. Nothing passed in is mutated. */
 export function applyTrade(state: Ledger, input: TradeInput, fx: TradeEffect) {

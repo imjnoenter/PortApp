@@ -29,6 +29,9 @@ export interface FifoResult { books: Map<string, Lot[]>; sells: FifoSell[] }
 
 export const fifoKey = (port: string | null | undefined, sym: string) => (port || DEFAULT_PORT) + '\u0000' + sym;
 
+/** Stock splits by symbol, then by the day they take effect: new shares per old share (3 for 3-for-1). */
+export type SplitMap = Record<string, Record<string, number>>;
+
 const tvOf = (t: FifoTx, shares = t.shares || 0) => t.tradeValue != null ? t.tradeValue : shares * (t.price || 0);
 
 function retire(L: Lot[], qty: number) {
@@ -58,7 +61,15 @@ function detach(L: Lot[], qty: number): Lot[] {
   return out;
 }
 
-export function fifoWalk(txs: readonly FifoTx[]): FifoResult {
+/**
+ * The ledger keeps every trade as it happened, in the shares of its day. A split, read from the
+ * History sheet, takes effect at the start of its day: every lot held then becomes `factor` times the
+ * shares at 1/`factor` of the unit cost and fee, so the total cost is unchanged and a later sale, made
+ * in new shares, retires the right amount. (Trades are dated in Thai time, so one placed in the small
+ * hours of the split day is counted after it; nobody trades a split's eve at 3 a.m. often enough to
+ * matter.)
+ */
+export function fifoWalk(txs: readonly FifoTx[], splits?: SplitMap): FifoResult {
   const books = new Map<string, Lot[]>();
   const sells: FifoSell[] = [];
   const lotsOf = (k: string) => { let L = books.get(k); if (!L) { L = []; books.set(k, L); } return L; };
@@ -70,10 +81,25 @@ export function fifoWalk(txs: readonly FifoTx[]): FifoResult {
     if (!g) byDate.set(t.dateStr, g = []);
     g.push(t);
   }
-  const dates = [...byDate.keys()].sort();
+  const splitOn = new Map<string, [string, number][]>();
+  for (const sym in splits ?? {}) for (const day in splits![sym]) {
+    const f = splits![sym][day];
+    if (!(f > 0) || f === 1) continue;
+    let g = splitOn.get(day);
+    if (!g) splitOn.set(day, g = []);
+    g.push([sym, f]);
+  }
+  const dates = [...new Set([...byDate.keys(), ...splitOn.keys()])].sort();
 
   for (const d of dates) {
-    const group = byDate.get(d)!;
+    // 0. splits first: they take effect before the day's trades
+    for (const [sym, f] of splitOn.get(d) ?? []) {
+      for (const [k, L] of books) {
+        if (k.slice(k.indexOf('\u0000') + 1) !== sym) continue;
+        for (const l of L) { l[0] *= f; l[1] /= f; l[3] = (l[3] || 0) / f; }
+      }
+    }
+    const group = byDate.get(d) ?? [];
     const pick = (ty: string) => group.filter(t => t.type === ty);
 
     // 1. compress the day's buys per key into one lot

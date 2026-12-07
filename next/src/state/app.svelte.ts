@@ -141,7 +141,7 @@ class AppState {
 
   // ── derived ──
   rows = $derived(applyGics(this.rawRows, this.gics));
-  fifo = $derived(this.ledgerLoaded ? fifoWalk(this.txs) : null);
+  fifo = $derived(this.ledgerLoaded ? fifoWalk(this.txs, this.history.splits) : null);
   book = $derived<Book>({ rows: this.rows, registry: this.registry, quotes: this.quotes, fifo: this.fifo });
   limits = $derived(computeLimits(this.book));
   ports = $derived(this.registry.map(p => p.name));
@@ -513,7 +513,7 @@ class AppState {
       this.#push(`Note on ${old.ticker}`, [txNoteParams(old, next.note)], ['txs']);
       return;
     }
-    const r = replaceTx({ rows: this.rawRows, registry: this.registry, txs: this.txs }, old, next);
+    const r = replaceTx({ rows: this.rawRows, registry: this.registry, txs: this.txs, splits: this.history.splits }, old, next);
     this.rawRows = r.rows; this.registry = r.registry; this.txs = r.txs;
     this.#pins = newPins();
     // The backend rebuilds the average as a rolling one. Send the first-in-first-out figure after it.
@@ -559,7 +559,7 @@ class AppState {
 
   transfer(symbol: string, shares: number, from: string, to: string) {
     if (!this.#writable || from === to || !(shares > 0)) return;
-    const r = applyTransfer({ rows: this.rawRows, txs: this.txs }, symbol, shares, from, to, ledgerNow());
+    const r = applyTransfer({ rows: this.rawRows, txs: this.txs, splits: this.history.splits }, symbol, shares, from, to, ledgerNow());
     this.rawRows = r.rows; this.txs = r.txs;
     this.#pins = newPins();
     this.#push(`Move ${shares} ${symbol}`, [transferParams(symbol, shares, from, to, r.price)], ['rows', 'txs']);
