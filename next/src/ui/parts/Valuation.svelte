@@ -206,6 +206,59 @@
     {#if onEditFair}<button class="btn" onclick={onEditFair}>{t('Set Morningstar fair value')}</button>{/if}
   </div>
 {:else}
+  <!-- 1. The verdict -->
+  {#if v && fair}
+    <section class="verdict {v.band}">
+      <div class="gauge">
+        <svg viewBox="-100 -98 200 112" role="img" aria-label="{bandWord(v.band)}, {pct(v.ratio * 100, 0)} {t('of fair value')}">
+          {#each gSegs as s (s.cls)}<path d={s.d} class="seg {s.cls}" class:on={s.cls === v.band} />{/each}
+          <g class="needle" style:transform="rotate({ang(v.ratio) * 180 / Math.PI}deg)">
+            <path d="M0 -4L60 0L0 4Z" /><circle r="7" />
+          </g>
+          <text x="-80" y="12" class="gl">{t('Cheap')}</text><text x="80" y="12" class="gl">{t('Dear')}</text>
+        </svg>
+        <div class="gword">{bandWord(v.band)}</div>
+        <div class="gsub muted">{t('Price is')} {pct(v.ratio * 100, 0)} {t('of fair value')}</div>
+      </div>
+      <dl class="vfacts">
+        <div class="big">
+          <dt>{v.upside >= 0 ? t('Upside to fair value') : t('Downside to fair value')}</dt>
+          <dd class={sign(v.upside)}>{signedPct(v.upside, 1)}</dd>
+          <dd class="sub">{t('Fair value')} <strong>{usd(fair.value)}</strong> · {t('median of')} {fair.from.map(f => t(SOURCE[f])).join(', ')}</dd>
+        </div>
+        {#if cons}
+          <div>
+            <dt>{t('Analyst consensus')}</dt>
+            <dd>{usd(cons)} <span class="small {sign(up(cons))}">{signedPct(up(cons), 1)}</span></dd>
+            {#if tg.low && tg.high}<dd class="sub">{usd(tg.low)} – {usd(tg.high)}</dd>{/if}
+          </div>
+        {/if}
+        {#if agreement}
+          <div use:tip={t('Width of the analysts’ low-to-high range as a share of their consensus')}>
+            <dt>{t('Analyst agreement')}</dt>
+            <dd>{agreement}</dd>
+            <dd class="sub">{t('range is')} {pct(sp, 0)} {t('of consensus')}</dd>
+          </div>
+        {/if}
+        {#if pos}
+          <div>
+            <dt>{t('Your shares at fair value')}</dt>
+            <dd>{money(pos.qty * fair.value)}</dd>
+            <dd class="sub {sign(fair.value - (price ?? 0))}">{money.signed(pos.qty * (fair.value - (price ?? 0)))} {t('from today')}</dd>
+          </div>
+          {#if pos.avgPrice}
+            {@const mos = (fair.value / pos.avgPrice - 1) * 100}
+            <div use:tip={t('How far below fair value your average cost sits: the margin of safety you bought with')}>
+              <dt>{t('Your cost vs fair value')}</dt>
+              <dd class={sign(mos)}>{mos >= 0 ? pct(mos, 1) + ' ' + t('below') : pct(-mos, 1) + ' ' + t('above')}</dd>
+              <dd class="sub">{t('Avg cost')} {usd(pos.avgPrice)}</dd>
+            </div>
+          {/if}
+        {/if}
+      </dl>
+    </section>
+  {/if}
+
   <!-- 4. Morningstar and the street, side by side (drawn high up: they are the second opinion on the verdict) -->
   {#if hasMs || hasStreet}
     <section class="ratings" class:one={!(hasMs && hasStreet)}>
@@ -367,59 +420,6 @@
         {/each}
       </ol>
       {#if !ranking.length}<p class="muted small">{t('No holding has a figure on this measure yet.')}</p>{/if}
-    </section>
-  {/if}
-
-  <!-- 1. The verdict -->
-  {#if v && fair}
-    <section class="verdict {v.band}">
-      <div class="gauge">
-        <svg viewBox="-100 -98 200 112" role="img" aria-label="{bandWord(v.band)}, {pct(v.ratio * 100, 0)} {t('of fair value')}">
-          {#each gSegs as s (s.cls)}<path d={s.d} class="seg {s.cls}" class:on={s.cls === v.band} />{/each}
-          <g class="needle" style:transform="rotate({ang(v.ratio) * 180 / Math.PI}deg)">
-            <path d="M0 -4L60 0L0 4Z" /><circle r="7" />
-          </g>
-          <text x="-80" y="12" class="gl">{t('Cheap')}</text><text x="80" y="12" class="gl">{t('Dear')}</text>
-        </svg>
-        <div class="gword">{bandWord(v.band)}</div>
-        <div class="gsub muted">{t('Price is')} {pct(v.ratio * 100, 0)} {t('of fair value')}</div>
-      </div>
-      <dl class="vfacts">
-        <div class="big">
-          <dt>{v.upside >= 0 ? t('Upside to fair value') : t('Downside to fair value')}</dt>
-          <dd class={sign(v.upside)}>{signedPct(v.upside, 1)}</dd>
-          <dd class="sub">{t('Fair value')} <strong>{usd(fair.value)}</strong> · {t('median of')} {fair.from.map(f => t(SOURCE[f])).join(', ')}</dd>
-        </div>
-        {#if cons}
-          <div>
-            <dt>{t('Analyst consensus')}</dt>
-            <dd>{usd(cons)} <span class="small {sign(up(cons))}">{signedPct(up(cons), 1)}</span></dd>
-            {#if tg.low && tg.high}<dd class="sub">{usd(tg.low)} – {usd(tg.high)}</dd>{/if}
-          </div>
-        {/if}
-        {#if agreement}
-          <div use:tip={t('Width of the analysts’ low-to-high range as a share of their consensus')}>
-            <dt>{t('Analyst agreement')}</dt>
-            <dd>{agreement}</dd>
-            <dd class="sub">{t('range is')} {pct(sp, 0)} {t('of consensus')}</dd>
-          </div>
-        {/if}
-        {#if pos}
-          <div>
-            <dt>{t('Your shares at fair value')}</dt>
-            <dd>{money(pos.qty * fair.value)}</dd>
-            <dd class="sub {sign(fair.value - (price ?? 0))}">{money.signed(pos.qty * (fair.value - (price ?? 0)))} {t('from today')}</dd>
-          </div>
-          {#if pos.avgPrice}
-            {@const mos = (fair.value / pos.avgPrice - 1) * 100}
-            <div use:tip={t('How far below fair value your average cost sits: the margin of safety you bought with')}>
-              <dt>{t('Your cost vs fair value')}</dt>
-              <dd class={sign(mos)}>{mos >= 0 ? pct(mos, 1) + ' ' + t('below') : pct(-mos, 1) + ' ' + t('above')}</dd>
-              <dd class="sub">{t('Avg cost')} {usd(pos.avgPrice)}</dd>
-            </div>
-          {/if}
-        {/if}
-      </dl>
     </section>
   {/if}
 
