@@ -9,6 +9,8 @@ export interface Profile {
   writeKey?: string;
   /** Optional Google Gemini key: turns on the question box in the symbol window. */
   geminiKey?: string;
+  /** Optional second spreadsheet with a `DailyNews` tab: shows recent news in the symbol window. */
+  newsSheetId?: string;
   /** From a ?sheet= link: used for this visit only, never written to storage. */
   ephemeral?: boolean;
 }
@@ -35,7 +37,8 @@ function linkProfile(): Profile | null {
   const sp = new URLSearchParams(location.search);
   const id = sp.get('sheet');
   if (!id || !SHEET_ID.test(id)) return null;
-  return { id: 'link', profileName: sp.get('name') || 'Portfolio', sheetId: id, ephemeral: true };
+  const news = sp.get('news');
+  return { id: 'link', profileName: sp.get('name') || 'Portfolio', sheetId: id, newsSheetId: news && SHEET_ID.test(news) ? news : undefined, ephemeral: true };
 }
 
 export function listProfiles(): Profile[] {

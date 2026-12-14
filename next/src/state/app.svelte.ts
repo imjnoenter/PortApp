@@ -24,9 +24,9 @@ import { activeProfile, addProfile, canWrite, listProfiles, removeProfile, setAc
 import type { Profile } from '../data/config.ts';
 import { INDEXES, fetchQuotes } from '../data/quotes.ts';
 import type { PriceSource } from '../data/quotes.ts';
-import { applyGics, loadCalendar, loadContributions, loadPlans, loadReturns, loadFxRate, loadGics, loadHistory, loadHoldings, loadRegistry, loadTransactions, targetsBySymbol, ratingsBySymbol } from '../data/sheets.ts';
+import { applyGics, loadCalendar, loadNews, loadContributions, loadPlans, loadReturns, loadFxRate, loadGics, loadHistory, loadHoldings, loadRegistry, loadTransactions, targetsBySymbol, ratingsBySymbol } from '../data/sheets.ts';
 import type { Targets } from '../data/sheets.ts';
-import type { CalEvent, GicsMap, Returns } from '../data/sheets.ts';
+import type { CalEvent, GicsMap, NewsItem, Returns } from '../data/sheets.ts';
 import {
   addSymbolParams, appendTradeParams, avgParams, capParams, contribAddParams, contribDeleteParams, contribUpdateParams,
   ask, colorParams, detailsParams, fairValueParams, holdingParams, ledgerNow, planClearParams, planParams, removeSymbolParams, reserveParams, send,
@@ -70,6 +70,8 @@ const pageFromHash = (): PageId => {
 const QUOTE_MS = { open: 60_000, pre: 300_000, post: 300_000, closed: Infinity };
 const SHEET_MS = 5 * 60_000;
 const HISTORY_MS = 6 * 3600_000;
+/** The news sheet is written once a day and is a few hundred KB: no reason to read it on every tick. */
+const NEWS_MS = 30 * 60_000;
 
 export type DialogState = null
   | { kind: 'trade'; symbol?: string; type?: 'Buy' | 'Sell'; portfolio?: string; price?: number; amount?: number }
@@ -115,6 +117,7 @@ class AppState {
   /** Morningstar's rating and the street's buy share per symbol (PortfolioTeam's morning columns). */
   ratings = $state.raw<Record<string, Rating>>({});
   calendar = $state.raw<CalEvent[]>([]);
+  news = $state.raw<NewsItem[]>([]);
   etf = $state.raw<EtfData>({});
   /** Closes for the Nasdaq yardstick, fetched only when the sheet's own history does not carry it. */
   nasdaqCloses = $state.raw<Record<string, number> | null>(null);
@@ -216,6 +219,7 @@ class AppState {
   #token = 0;
   #sheetAt = 0;
   #historyAt = 0;
+  #newsAt = 0;
   #timer: ReturnType<typeof setInterval> | undefined;
 
   start() {
@@ -263,6 +267,9 @@ class AppState {
         quiet(loadCalendar(p.sheetId).then(c => { if (mine()) this.calendar = c; })),
         quiet(this.#loadEtf(p, mine)),
       ];
+      if (p.newsSheetId && Date.now() - this.#newsAt > NEWS_MS) {
+        jobs.push(quiet(loadNews(p.newsSheetId).then(n => { if (mine()) { this.news = n; this.#newsAt = Date.now(); } })));
+      }
       if (Date.now() - this.#historyAt > HISTORY_MS) {
         // Nothing extends the sheet's price history on its own: the script does it when asked, and
         // paces itself. Its reply can't be read, so read the sheet again once it has had time to
@@ -625,7 +632,7 @@ class AppState {
     this.#token++;
     this.rawRows = []; this.registry = []; this.txs = []; this.contribs = [];
     this.history = { prices: {}, dividends: {} }; this.quotes = {};
-    this.ledgerLoaded = false; this.quotesAt = 0; this.#historyAt = 0; this.symbol = null;
+    this.ledgerLoaded = false; this.quotesAt = 0; this.#historyAt = 0; this.#newsAt = 0; this.news = []; this.symbol = null;
     this.dialog = null; this.failed = []; this.#pins = newPins(); this.#failed.clear();
     this.nasdaqCloses = null; this.#nasdaqAsked = false;
     this.plans = {}; this.returns = {}; this.targets = {}; this.ratings = {}; this.calendar = []; this.etf = {}; this.etfSectors = {}; this.#hold = noHolds(); this.#holding = noHolds(); clearTimeout(this.#recheck);

@@ -12,15 +12,20 @@
   let recordUrl = $state(editing?.recordUrl ?? '');
   let writeKey = $state(editing?.writeKey ?? '');
   let geminiKey = $state(editing?.geminiKey ?? '');
+  let news = $state(editing?.newsSheetId ?? '');
+  let newsError = $state('');
   let error = $state('');
 
   function submit(e: SubmitEvent) {
     e.preventDefault();
     const sheetId = parseSheetId(sheet);
     if (!sheetId) { error = t('That does not look like a Google Sheets link or ID.'); return; }
+    const newsSheetId = news.trim() ? parseSheetId(news) : null;
+    if (news.trim() && !newsSheetId) { newsError = t('That does not look like a Google Sheets link or ID.'); return; }
     const details = {
       profileName: name.trim() || 'Portfolio', sheetId,
       recordUrl: recordUrl.trim() || undefined, writeKey: writeKey.trim() || undefined, geminiKey: geminiKey.trim() || undefined,
+      newsSheetId: newsSheetId || undefined,
     };
     if (editing) app.saveProfile(editing.id, details); else app.connect(details);
   }
@@ -49,6 +54,11 @@
       <span>{t('Google Sheet link or ID')}</span>
       <input class="input" bind:value={sheet} required placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off" oninput={() => error = ''}>
       {#if error}<span class="loss small" role="alert">{error}</span>{/if}
+    </label>
+    <label>
+      <span>{t('Daily news sheet (optional)')}</span>
+      <input class="input" bind:value={news} placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off" oninput={() => newsError = ''}>
+      {#if newsError}<span class="loss small" role="alert">{newsError}</span>{:else}<span class="muted small">{t('A sheet with a DailyNews tab. Its last three days show in each symbol’s window.')}</span>{/if}
     </label>
 
     <details open={!!editing}>

@@ -271,3 +271,29 @@ export async function loadCalendar(sheetId: string): Promise<CalEvent[]> {
     return out;
   } catch { return []; }
 }
+
+/** One row of the daily news sheet (a separate spreadsheet, tab `DailyNews`). */
+export interface NewsItem { date: string; symbol: string; level: string; headline: string; summary: string; thesis: string; url: string }
+
+/** `NONE` rows are the sheet's "nothing happened" placeholders: kept, so a quiet day reads as checked. */
+export async function loadNews(sheetId: string): Promise<NewsItem[]> {
+  try {
+    const t = await fetchTable(sheetId, 'DailyNews');
+    const c = { d: t.col('Date'), s: t.col('Symbol'), l: t.col('AlertLevel'), h: t.col('Headline'), sum: t.col('Summary'), th: t.col('ThesisCheck'), u: t.col('SourceUrl') };
+    const out: NewsItem[] = [];
+    for (const r of t.rows) {
+      const symbol = str(r, c.s), d = date(r, c.d);
+      if (!symbol || symbol === 'Symbol' || !d) continue;
+      const url = str(r, c.u) || '';
+      out.push({ date: d, symbol, level: (str(r, c.l) || '').toUpperCase(), headline: str(r, c.h) || '', summary: str(r, c.sum) || '', thesis: str(r, c.th) || '', url: /^https?:\/\//.test(url) ? url : '' });
+    }
+    return out;
+  } catch { return []; }
+}
+
+/** A symbol's news from the sheet's last `days` runs (not calendar days, so a weekend doesn't empty it), newest first. */
+export function recentNews(all: NewsItem[], sym: string, days = 3): NewsItem[] {
+  const runs = [...new Set(all.map(n => n.date))].sort().reverse().slice(0, days);
+  const keep = new Set(runs);
+  return all.filter(n => n.symbol === sym && keep.has(n.date)).sort((a, b) => b.date.localeCompare(a.date));
+}

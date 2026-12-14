@@ -13,7 +13,7 @@
   import Valuation from './parts/Valuation.svelte';
   import { planLevels } from './workspace.svelte.ts';
   import { drawSymbolCard, thaiDate, type CardPanel } from './share.ts';
-  import { PERIODS } from '../data/sheets.ts';
+  import { PERIODS, recentNews } from '../data/sheets.ts';
   import { blendedFair, consensus, verdict } from '../core/valuation.ts';
   import { parseStyle } from '../core/style.ts';
 
@@ -22,6 +22,9 @@
   // Plans and details belong to one portfolio. In the combined view that is where most of it is held.
   const home = $derived(app.homePort(sym));
   const plan = $derived(app.plans[planKey(home, sym)] ?? null);
+  // The sheet's "nothing happened" rows only matter when they are all there is.
+  const newsAll = $derived(recentNews(app.news, sym, 3));
+  const news = $derived(newsAll.filter(n => n.level !== 'NONE' && n.headline));
   const ladder = $derived.by(() => {
     if (!plan) return null;
     const m = app.portModel(home);
@@ -295,6 +298,26 @@
       </section>
     {/if}
 
+    {#if newsAll.length}
+      <section>
+        <div class="sec-head"><h3>{t('News')}</h3><span class="small muted">{t('last 3 days')}</span></div>
+        {#if news.length}
+          <ul class="news">
+            {#each news as n, i (i)}
+              <li>
+                <div class="nmeta"><span class="muted small">{date(n.date)}</span>{#if n.level === 'CATALYST'}<span class="pill hot">{t('Catalyst')}</span>{/if}</div>
+                {#if n.url}<a class="nhead" href={n.url} target="_blank" rel="noopener noreferrer">{n.headline}</a>{:else}<p class="nhead">{n.headline}</p>{/if}
+                {#if n.summary}<p class="nsum">{n.summary}</p>{/if}
+                {#if n.thesis}<details class="ncheck"><summary>{t('Against the thesis')}</summary><p>{n.thesis}</p></details>{/if}
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="muted small">{t('No important news in the last 3 days.')}</p>
+        {/if}
+      </section>
+    {/if}
+
     {#if plan && ladder}
       <section>
         <div class="sec-head">
@@ -472,6 +495,16 @@
   .acts.tight { margin-top: var(--sp-3); }
   tr.next td { font-weight: 600; }
   .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .news { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-5); }
+  .news li { display: grid; gap: 6px; padding-left: var(--sp-4); border-left: 2px solid var(--line); }
+  .news li:has(.hot) { border-left-color: var(--honey); }
+  .nmeta { display: flex; align-items: center; gap: var(--sp-2); }
+  .pill.hot { background: color-mix(in oklab, var(--honey) 18%, transparent); color: var(--honey); }
+  .nhead { display: block; margin: 0; font-size: 15px; font-weight: 600; line-height: 1.45; color: var(--ink); text-decoration: none; }
+  a.nhead:hover { text-decoration: underline; }
+  .nsum { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+  .ncheck summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .ncheck p { margin: 6px 0 0; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
   .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-5) 0; margin: 0; padding: var(--sp-5) 0; border-block: 1px solid var(--line); }
   .facts div { padding: 0 var(--sp-4); border-left: 1px solid var(--line-soft); min-width: 0; }
   dt { font-size: 13px; color: var(--muted); }
