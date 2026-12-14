@@ -58,7 +58,7 @@
     <label>
       <span>{t('Daily news sheet (optional)')}</span>
       <input class="input" bind:value={news} placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off" oninput={() => newsError = ''}>
-      {#if newsError}<span class="loss small" role="alert">{newsError}</span>{:else}<span class="muted small">{t('A sheet with a DailyNews tab. Its last three days show in each symbol’s window.')}</span>{/if}
+      {#if newsError}<span class="loss small" role="alert">{newsError}</span>{:else}<span class="muted small">{t('Leave empty to use the DailyNews tab in the portfolio sheet.')}</span>{/if}
     </label>
 
     <details open={!!editing}>

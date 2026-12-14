@@ -9,7 +9,7 @@ export interface Profile {
   writeKey?: string;
   /** Optional Google Gemini key: turns on the question box in the symbol window. */
   geminiKey?: string;
-  /** Optional second spreadsheet with a `DailyNews` tab: shows recent news in the symbol window. */
+  /** Optional second spreadsheet with a `DailyNews` tab. Without it the main sheet's own `DailyNews` tab is read. */
   newsSheetId?: string;
   /** From a ?sheet= link: used for this visit only, never written to storage. */
   ephemeral?: boolean;

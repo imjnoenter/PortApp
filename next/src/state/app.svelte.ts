@@ -267,8 +267,9 @@ class AppState {
         quiet(loadCalendar(p.sheetId).then(c => { if (mine()) this.calendar = c; })),
         quiet(this.#loadEtf(p, mine)),
       ];
-      if (p.newsSheetId && Date.now() - this.#newsAt > NEWS_MS) {
-        jobs.push(quiet(loadNews(p.newsSheetId).then(n => { if (mine()) { this.news = n; this.#newsAt = Date.now(); } })));
+      // A news sheet set on the account wins; otherwise the main sheet's own DailyNews tab (often an IMPORTRANGE).
+      if (Date.now() - this.#newsAt > NEWS_MS) {
+        jobs.push(quiet(loadNews(p.newsSheetId || p.sheetId).then(n => { if (mine()) { this.news = n; this.#newsAt = Date.now(); } })));
       }
       if (Date.now() - this.#historyAt > HISTORY_MS) {
         // Nothing extends the sheet's price history on its own: the script does it when asked, and
