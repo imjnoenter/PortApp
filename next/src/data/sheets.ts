@@ -273,7 +273,14 @@ export async function loadCalendar(sheetId: string): Promise<CalEvent[]> {
 }
 
 /** One row of the daily news sheet (a separate spreadsheet, tab `DailyNews`). */
-export interface NewsItem { date: string; symbol: string; level: string; headline: string; summary: string; thesis: string; url: string }
+export interface NewsItem { date: string; symbol: string; level: string; headline: string; summary: string; thesis: string; side: NewsSide | null; url: string }
+export type NewsSide = 'bull' | 'bear' | 'neutral';
+
+/** ThesisCheck opens with its verdict, `[BULL] …`: split that off so it can be shown as a tag. Older rows have none. */
+export function newsSide(text: string): { side: NewsSide | null; thesis: string } {
+  const m = /^\s*\[(bull|bear|neutral)(?:ish)?\]\s*/i.exec(text);
+  return m ? { side: m[1].toLowerCase() as NewsSide, thesis: text.slice(m[0].length) } : { side: null, thesis: text };
+}
 
 /** `NONE` rows are the sheet's "nothing happened" placeholders: kept, so a quiet day reads as checked. */
 export async function loadNews(sheetId: string): Promise<NewsItem[]> {
@@ -285,7 +292,7 @@ export async function loadNews(sheetId: string): Promise<NewsItem[]> {
       const symbol = str(r, c.s), d = date(r, c.d);
       if (!symbol || symbol === 'Symbol' || !d) continue;
       const url = str(r, c.u) || '';
-      out.push({ date: d, symbol, level: (str(r, c.l) || '').toUpperCase(), headline: str(r, c.h) || '', summary: str(r, c.sum) || '', thesis: str(r, c.th) || '', url: /^https?:\/\//.test(url) ? url : '' });
+      out.push({ date: d, symbol, level: (str(r, c.l) || '').toUpperCase(), headline: str(r, c.h) || '', summary: str(r, c.sum) || '', ...newsSide(str(r, c.th) || ''), url: /^https?:\/\//.test(url) ? url : '' });
     }
     return out;
   } catch { return []; }

@@ -304,8 +304,8 @@
         {#if news.length}
           <ul class="news">
             {#each news as n, i (i)}
-              <li>
-                <div class="nmeta"><span class="muted small">{date(n.date)}</span>{#if n.level === 'CATALYST'}<span class="pill hot">{t('Catalyst')}</span>{/if}</div>
+              <li class={n.side}>
+                <div class="nmeta">{#if n.side}<span class="pill side">{t(n.side === 'bull' ? 'Bull' : n.side === 'bear' ? 'Bear' : 'Neutral')}</span>{/if}<span class="muted small">{date(n.date)}</span>{#if n.level === 'CATALYST'}<span class="pill hot">{t('Catalyst')}</span>{/if}</div>
                 {#if n.url}<a class="nhead" href={n.url} target="_blank" rel="noopener noreferrer">{n.headline}</a>{:else}<p class="nhead">{n.headline}</p>{/if}
                 {#if n.summary}<p class="nsum">{n.summary}</p>{/if}
                 {#if n.thesis}<details class="ncheck"><summary>{t('Against the thesis')}</summary><p>{n.thesis}</p></details>{/if}
@@ -498,6 +498,11 @@
   .news { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-5); }
   .news li { display: grid; gap: 6px; padding-left: var(--sp-4); border-left: 2px solid var(--line); }
   .news li:has(.hot) { border-left-color: var(--honey); }
+  /* The verdict outranks the catalyst mark, so it takes the stripe and the only solid tag. */
+  .news li.bull { border-left-color: var(--gain); }
+  .news li.bear { border-left-color: var(--loss); }
+  .bull .side { background: var(--gain); color: var(--card); }
+  .bear .side { background: var(--loss); color: var(--card); }
   .nmeta { display: flex; align-items: center; gap: var(--sp-2); }
   .pill.hot { background: color-mix(in oklab, var(--honey) 18%, transparent); color: var(--honey); }
   .nhead { display: block; margin: 0; font-size: 15px; font-weight: 600; line-height: 1.45; color: var(--ink); text-decoration: none; }

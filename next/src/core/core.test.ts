@@ -770,3 +770,10 @@ test('style box: labels map onto the nine boxes, and the grid adds up with what 
   assert.equal(g.cells[2][0].pct, 80); assert.equal(g.cells[2][0].members.length, 2);
   assert.equal(g.unplacedPct, 20); assert.deepEqual(g.bySize, [0, 0, 80]); assert.deepEqual(g.byStyle, [80, 0, 0]);
 });
+
+test('news: the verdict in front of the thesis check becomes a tag', async () => {
+  const { newsSide } = await import('../data/sheets.ts');
+  assert.deepEqual(newsSide('[BEAR] slower orders'), { side: 'bear', thesis: 'slower orders' });
+  assert.deepEqual(newsSide('[Bull] more'), { side: 'bull', thesis: 'more' });
+  assert.deepEqual(newsSide('no tag [BULL] here'), { side: null, thesis: 'no tag [BULL] here' });
+});
