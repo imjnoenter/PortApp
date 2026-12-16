@@ -40,11 +40,11 @@
   const t = app.t;
   const money = $derived(app.money);
 
-  // Two tabs: the holding (Overview) and what the price targets say about it (Valuation). The tab
+  // Three tabs: the holding (Overview), what the price targets say about it (Valuation), and the last days' News. The tab
   // stays put when the window moves to another symbol, so a run through the upside ranking reads on.
-  let tab = $state<'overview' | 'valuation'>('overview');
+  let tab = $state<'overview' | 'valuation' | 'news'>('overview');
   let bodyEl = $state<HTMLElement | null>(null);
-  const tabs = $derived([{ value: 'overview' as const, label: t('Overview') }, { value: 'valuation' as const, label: t('Valuation') }]);
+  const tabs = $derived([{ value: 'overview' as const, label: t('Overview') }, { value: 'valuation' as const, label: t('Valuation') }, { value: 'news' as const, label: t('News') }]);
   const close = () => { app.symbol = null; };
 
   const pos = $derived(app.model.positions.find(p => p.symbol === sym) ?? null);
@@ -247,6 +247,24 @@
     {#if tab === 'valuation'}
       <Valuation {sym} {price} {pos} entries={plan?.tranches.map(x => x.price ?? 0) ?? []}
         onEditFair={app.canWrite && homeRow ? () => app.dialog = { kind: 'details', symbol: sym, portfolio: home } : undefined} />
+    {:else if tab === 'news'}
+      <section>
+        <div class="sec-head"><h3>{t('News')}</h3><span class="small muted">{t('last 3 days')}</span></div>
+        {#if news.length}
+          <ul class="news">
+            {#each news as n, i (i)}
+              <li class={n.side}>
+                <div class="nmeta">{#if n.side}<span class="pill side">{t(n.side === 'bull' ? 'Bull' : n.side === 'bear' ? 'Bear' : 'Neutral')}</span>{/if}<span class="muted small">{date(n.date)}</span>{#if n.level === 'CATALYST'}<span class="pill hot">{t('Catalyst')}</span>{/if}</div>
+                {#if n.url}<a class="nhead" href={n.url} target="_blank" rel="noopener noreferrer">{n.headline}</a>{:else}<p class="nhead">{n.headline}</p>{/if}
+                {#if n.summary}<p class="nsum">{n.summary}</p>{/if}
+                {#if n.thesis}<details class="ncheck"><summary>{t('Against the thesis')}</summary><p>{n.thesis}</p></details>{/if}
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="muted small">{newsAll.length ? t('No important news in the last 3 days.') : t('No news for this symbol yet.')}</p>
+        {/if}
+      </section>
     {:else}
     <!-- The chart comes first after the actions: it is what the window is opened to look at. -->
     <section>
@@ -294,26 +312,6 @@
           {#if app.canWrite}<button class="thesis" title={t('Click to edit')} onclick={startThesis}>{plan.note}</button>{:else}<p class="thesis">{plan.note}</p>{/if}
         {:else}
           <button class="btn" onclick={startThesis}>{t('Write down why you hold it')}</button>
-        {/if}
-      </section>
-    {/if}
-
-    {#if newsAll.length}
-      <section>
-        <div class="sec-head"><h3>{t('News')}</h3><span class="small muted">{t('last 3 days')}</span></div>
-        {#if news.length}
-          <ul class="news">
-            {#each news as n, i (i)}
-              <li class={n.side}>
-                <div class="nmeta">{#if n.side}<span class="pill side">{t(n.side === 'bull' ? 'Bull' : n.side === 'bear' ? 'Bear' : 'Neutral')}</span>{/if}<span class="muted small">{date(n.date)}</span>{#if n.level === 'CATALYST'}<span class="pill hot">{t('Catalyst')}</span>{/if}</div>
-                {#if n.url}<a class="nhead" href={n.url} target="_blank" rel="noopener noreferrer">{n.headline}</a>{:else}<p class="nhead">{n.headline}</p>{/if}
-                {#if n.summary}<p class="nsum">{n.summary}</p>{/if}
-                {#if n.thesis}<details class="ncheck"><summary>{t('Against the thesis')}</summary><p>{n.thesis}</p></details>{/if}
-              </li>
-            {/each}
-          </ul>
-        {:else}
-          <p class="muted small">{t('No important news in the last 3 days.')}</p>
         {/if}
       </section>
     {/if}
