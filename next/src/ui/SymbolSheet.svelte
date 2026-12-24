@@ -471,7 +471,8 @@
   .teamnotes { display: grid; gap: var(--sp-4); margin: 0; }
   .teamnotes > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 4px var(--sp-4); }
   .teamnotes dt { font-size: 14px; color: var(--muted); }
-  .teamnotes dd { margin: 0; font-size: 15px; line-height: 1.55; }
+  /* Running text: undo the big-figure style `dd` carries further down. */
+  .teamnotes dd { margin: 0; font: 400 15px/1.6 var(--font); letter-spacing: 0; white-space: normal; }
   .teamnotes .kill dt { color: var(--loss); }
   .teamnotes ol { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; }
   @media (max-width: 700px) { .teamnotes > div { grid-template-columns: minmax(0, 1fr); } }

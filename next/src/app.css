@@ -2,9 +2,18 @@
    Component-specific rules live beside their markup in each .svelte file.
    The chrome is ink on paper: colour is reserved for what the data is doing. */
 
+/* Thai letters only: Noto Sans Thai Looped, one file for every weight. It is declared here and not
+   in the Google link so its range can stop at Thai; English, figures and ฿ (U+0E3F) keep their fonts. */
+@font-face {
+  font-family: 'Noto Thai';
+  src: url(https://fonts.gstatic.com/s/notosansthailooped/v16/B50iF6pOpWTRcGrhOVJJ3-oPfY7WQuFu5R36MIjwurFMX_p0KVmQBWnPNGrg.woff2) format('woff2');
+  font-weight: 400 700; font-display: swap;
+  unicode-range: U+0E01-0E3A, U+0E40-0E5B;
+}
+
 :root {
-  --font: 'Geist', 'IBM Plex Sans Thai', system-ui, -apple-system, 'Segoe UI', 'Leelawadee UI', sans-serif;
-  --font-display: 'Bricolage Grotesque', 'IBM Plex Sans Thai', 'Geist', system-ui, sans-serif;
+  --font: 'Geist', 'Noto Thai', 'IBM Plex Sans Thai', system-ui, -apple-system, 'Segoe UI', 'Leelawadee UI', sans-serif;
+  --font-display: 'Bricolage Grotesque', 'Noto Thai', 'IBM Plex Sans Thai', 'Geist', system-ui, sans-serif;
 
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-7: 32px; --sp-8: 48px; --sp-9: 72px;
   --radius: 20px; --radius-sm: 10px; --radius-xs: 6px;

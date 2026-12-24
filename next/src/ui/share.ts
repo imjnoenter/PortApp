@@ -54,8 +54,10 @@ export interface CardPanel {
 }
 
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-const DISPLAY = '"Bricolage Grotesque", "IBM Plex Sans Thai", system-ui, sans-serif';
-const BODY = 'Geist, "IBM Plex Sans Thai", system-ui, sans-serif';
+/** A canvas doesn't wait for a font, and with the app in English nothing has asked for the Thai one yet. */
+const fontsReady = async () => { await document.fonts.load('400 20px "Noto Thai"', 'ก').catch(() => {}); await document.fonts.ready; };
+const DISPLAY = '"Bricolage Grotesque", "Noto Thai", "IBM Plex Sans Thai", system-ui, sans-serif';
+const BODY = 'Geist, "Noto Thai", "IBM Plex Sans Thai", system-ui, sans-serif';
 
 function stage(w: number, h: number) {
   const canvas = document.createElement('canvas');
@@ -137,7 +139,7 @@ const bahtAbs = (n: number) => '฿' + Math.round(Math.abs(n)).toLocaleString('e
 const pctAbs = (n: number, dp = 2) => Math.abs(n).toFixed(dp) + '%';
 
 export async function drawDayCard(d: DayCard): Promise<Blob> {
-  await document.fonts.ready;
+  await fontsReady();
   const W = 1080, H = 1350, M = 72;
   const { c, tone, text, box, done } = stage(W, H);
   const hue = (n: number) => n >= 0 ? tone.gain : tone.loss;
@@ -235,7 +237,7 @@ export async function drawDayCard(d: DayCard): Promise<Blob> {
 }
 
 export async function drawSymbolCard(d: SymbolCard): Promise<Blob> {
-  await document.fonts.ready;
+  await fontsReady();
   const W = 1080, M = 64, cw = W - M * 2;
   const rets = d.returns.filter(r => r.v != null) as { label: string; v: number }[];
   const panels = d.panels.slice(0, 2);
@@ -474,7 +476,7 @@ export interface TablePicture {
 
 /** Sized to its content: wide enough for every column, tall enough for every row, capped for phone browsers. */
 export async function drawTable(d: TablePicture): Promise<Blob> {
-  await document.fonts.ready;
+  await fontsReady();
   const M = 56, ROW = 78, SYM = 300, COL = 190, HEAD = 190;
   const W = Math.max(900, M * 2 + SYM + d.columns.length * COL);
   const rows = d.rows.slice(0, 60);
