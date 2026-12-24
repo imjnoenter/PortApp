@@ -4,7 +4,6 @@
   import { tradeDate } from '../core/market.ts';
   import { ALL } from '../core/model.ts';
   import { nextTranche, planKey, trancheDollars } from '../core/plan.ts';
-  import { pictureUrls } from '../data/pictures.ts';
   import { app } from '../state/app.svelte.ts';
   import AskAi from './parts/AskAi.svelte';
   import Logo from './parts/Logo.svelte';
@@ -103,21 +102,6 @@
     ];
   });
 
-  // ── The research picture saved for this symbol, if there is one (see data/pictures.ts) ──
-  // Each address is tried in turn; a miss moves to the next, and running out leaves nothing shown.
-  const picUrls = $derived(pictureUrls(sym));
-  let picStep = $state(0);
-  let picShown = $state(false);
-  let picOpen = $state(false);
-  $effect(() => { void sym; picStep = 0; picShown = false; picOpen = false; });
-  const picUrl = $derived(picUrls[picStep] ?? null);
-  // While the picture is open full size, Escape closes it and not the whole symbol window behind it.
-  function picKey(e: KeyboardEvent) {
-    if (!picOpen || e.key !== 'Escape') return;
-    e.stopPropagation(); e.preventDefault();
-    picOpen = false;
-  }
-
   const aiFacts = $derived(pos
     ? `Holds ${qty(pos.qty)} shares at an average cost of ${usd(pos.avgPrice)}. Price now ${usd(pos.price)}. Unrealized ${usd(pos.pnl)} (${signedPct(pos.pnlPct)}). Weight ${pct(pos.weightPct, 1)} of the portfolio${pos.target ? `, target ${pct(pos.target * 100, 1)}` : ''}. Sector: ${pos.sector || 'unknown'}.${plan?.sl ? ` Stop loss at ${usd(plan.sl)}.` : ''}${plan?.note ? ` Their own note: ${plan.note}` : ''}`
     : `Does not hold it; it is on the watchlist. Price now ${usd(price)}.`);
@@ -212,7 +196,6 @@
   }
 </script>
 
-<svelte:window onkeydowncapture={picKey} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onclick={close}></div>
@@ -441,32 +424,12 @@
       </section>
     {/if}
 
-    {#if picUrl}
-      <!-- Hidden until it loads, so a symbol with no picture leaves no empty box. Never lazy: a hidden image would not load at all. -->
-      <section hidden={!picShown}>
-        <div class="sec-head"><h3>{t('Research picture')}</h3><span class="small muted">{t('Click to see it full size')}</span></div>
-        <button class="picbtn" onclick={() => picOpen = true} aria-label="{sym} {t('Research picture')}, {t('Click to see it full size')}">
-          <img class="pic" src={picUrl} alt="{sym} {t('Research picture')}" onload={() => picShown = true} onerror={() => picStep++} />
-        </button>
-      </section>
-    {/if}
-
     {#if app.profile?.geminiKey}
       {#key sym}<AskAi {sym} facts={aiFacts} />{/key}
     {/if}
     {/if}
   </div>
 </div>
-
-{#if picOpen && picUrl}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="lightbox" role="dialog" aria-modal="true" aria-label="{sym} {t('Research picture')}" tabindex="-1" onclick={() => picOpen = false}>
-    <img src={picUrl} alt="{sym} {t('Research picture')}" />
-    <button class="icon-btn" onclick={() => picOpen = false} aria-label={t('Close')}>
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-    </button>
-  </div>
-{/if}
 
 <style>
   .scrim { position: fixed; inset: 0; z-index: var(--z-sheet); background: color-mix(in oklab, #060912 66%, transparent); animation: fade 0.2s var(--ease); }
@@ -497,12 +460,6 @@
   .shares .lab { flex: 0 0 46%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .strack { flex: 1; height: 8px; border-radius: 4px; background: var(--wash); overflow: hidden; }
   .strack span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
-  .picbtn { display: block; width: 100%; padding: 0; border-radius: var(--radius-sm); cursor: zoom-in; }
-  .pic { display: block; width: 100%; border-radius: var(--radius-sm); }
-  /* Above the symbol window, and closed on its own: a click anywhere, the cross, or Escape. */
-  .lightbox { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; padding: clamp(12px, 3vw, 40px); background: color-mix(in oklab, #060912 88%, transparent); cursor: zoom-out; overflow: auto; }
-  .lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--radius-sm); }
-  .lightbox .icon-btn { position: fixed; top: calc(14px + env(safe-area-inset-top)); right: 14px; background: color-mix(in oklab, #fff 16%, transparent); color: #fff; }
   .acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
   .acts .btn { padding: 9px 18px; font-size: 14px; }
   .thesis { display: block; width: 100%; margin: 0; padding: var(--sp-4); border-radius: var(--radius-sm); background: var(--sunk); text-align: left; font-size: 15px; line-height: 1.55; white-space: pre-wrap; }
