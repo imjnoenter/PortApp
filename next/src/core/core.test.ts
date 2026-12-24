@@ -777,3 +777,20 @@ test('news: the verdict in front of the thesis check becomes a tag', async () =>
   assert.deepEqual(newsSide('[Bull] more'), { side: 'bull', thesis: 'more' });
   assert.deepEqual(newsSide('no tag [BULL] here'), { side: null, thesis: 'no tag [BULL] here' });
 });
+
+test('AI view and value: read off the row, blanks left out, and never part of the blended fair value', async () => {
+  const { readRating } = await import('../data/sheets.ts');
+  const { viewTone } = await import('./valuation.ts');
+  const none = [null, null, null, null, null, null, null] as const;
+  assert.deepEqual(readRating(...none, 'Long', 225), { aiView: 'Long', aiValue: 225 });
+  assert.equal(readRating(...none, null, null), undefined);
+  assert.deepEqual(readRating(...none, 'Avoid', 0), { aiView: 'Avoid' });
+  assert.deepEqual(['Long', 'Neutral', 'Avoid', undefined].map(viewTone), ['gain', '', 'loss', '']);
+});
+
+test('numbered: splits a counted list and leaves other brackets alone', async () => {
+  const { numbered } = await import('./format.ts');
+  assert.deepEqual(numbered('(1) Sale before 2028. (2) Fee falls (10% of the fare). (3) Delay.'), ['Sale before 2028.', 'Fee falls (10% of the fare).', 'Delay.']);
+  assert.deepEqual(numbered('Margin (14 weeks) falls'), ['Margin (14 weeks) falls']);
+  assert.deepEqual(numbered(''), []);
+});

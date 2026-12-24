@@ -14,7 +14,7 @@ export interface AllocRow {
   category: string | null;
   custom: string | null;
   myGroup: string | null;
-  /** PortfolioTeam's suggested target, percent; null when it has none. */
+  /** PortTeam's suggested target, percent; null when it has none. */
   team: number | null;
   /** The thesis Tier column. */
   tier: string | null;

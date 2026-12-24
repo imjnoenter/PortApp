@@ -32,7 +32,7 @@ export interface HoldingRow {
   qty: number | null;
   avgPrice: number | null;
   target: number | null;   // fraction of the tab's investable total
-  /** PortfolioTeam's recommended target for this (symbol, portfolio) row, same units as target. Suggestion only. */
+  /** PortTeam's recommended target for this (symbol, portfolio) row, same units as target. Suggestion only. */
   teamTarget?: number;
   rating?: Rating;
   price: number | null;    // the sheet's own Current price: fallback when there is no live quote
@@ -42,14 +42,14 @@ export interface HoldingRow {
   /** Set when the ledger does not reconcile with qty, so avgPrice is the sheet's stored value. */
   basisFallback?: boolean;
   /**
-   * PortfolioTeam's thesis columns, when any are filled. Tier and Score belong to this row; Niche,
+   * PortTeam's thesis columns, when any are filled. Tier and Score belong to this row; Niche,
    * Milestone and Kill Criteria to the symbol (the same on every row of it).
    */
   thesis?: Thesis;
 }
 
 /**
- * Morningstar's rating and Wall Street's buy share for a symbol, written each morning by PortfolioTeam
+ * Morningstar's rating and Wall Street's buy share for a symbol, written each morning by PortTeam
  * (MS Stars, MS Moat, MS Uncertainty, MS Type, MS Report Date, Street Buy % / Analysts). Per symbol.
  */
 export interface Rating {
@@ -61,6 +61,8 @@ export interface Rating {
   buyPct?: number;         // 0–100, share of analysts rating it a buy
   analysts?: number;       // how many analysts that share is of
   style?: string;          // Morningstar style box, e.g. "Mid Growth" (MS Style)
+  aiView?: string;         // PortTeam's stance: Long / Neutral / Avoid
+  aiValue?: number;        // PortTeam's base-case value per share, dollars
 }
 
 export interface Thesis { tier?: string; score?: string; niche?: string; milestone?: string; kill?: string }

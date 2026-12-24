@@ -40,19 +40,20 @@ export function parseStreet(s: string | null): Pick<Rating, 'buyPct' | 'analysts
   return { ...(buyPct >= 0 && buyPct <= 100 ? { buyPct } : {}), ...(analysts ? { analysts } : {}) };
 }
 
-/** Morningstar's details, read off the row. Nothing set when the row has none. */
-function readRating(stars: number | null, moat: string | null, unc: string | null, type: string | null, day: string | null, street: string | null, style: string | null): Rating | undefined {
+/** Morningstar's details and PortTeam's own view, read off the row. Nothing set when the row has none. */
+export function readRating(stars: number | null, moat: string | null, unc: string | null, type: string | null, day: string | null, street: string | null, style: string | null, aiView: string | null = null, aiValue: number | null = null): Rating | undefined {
   const r: Rating = {
     ...(stars != null && stars >= 1 && stars <= 5 ? { stars: Math.round(stars) } : {}),
     ...(moat ? { moat } : {}), ...(unc ? { uncertainty: unc } : {}), ...(type ? { msType: type } : {}),
     ...(day && /^\d{4}-\d{2}-\d{2}/.test(day) ? { msDate: day.slice(0, 10) } : {}),
     ...parseStreet(street),
     ...(style ? { style } : {}),
+    ...(aiView ? { aiView } : {}), ...(aiValue != null && aiValue > 0 ? { aiValue } : {}),
   };
   return Object.keys(r).length ? r : undefined;
 }
 
-/** PortfolioTeam's thesis columns on the Claude tab (written through the `updateTags` action). */
+/** PortTeam's thesis columns on the Claude tab (written through the `updateTags` action). */
 const THESIS_FIELDS: [keyof Thesis, string][] = [
   ['tier', 'Tier'], ['score', 'Score'], ['niche', 'Niche'], ['milestone', 'Milestone'], ['kill', 'Kill Criteria'],
 ];
@@ -66,6 +67,7 @@ export async function loadHoldings(sheetId: string, fresh = false): Promise<Hold
     cap: t.col('Market Cap'), color: t.col('Color'), team: t.col('Team Target'),
     stars: t.col('MS Stars'), moat: t.col('MS Moat'), unc: t.col('MS Uncertainty'), msType: t.col('MS Type'),
     msDate: t.col('MS Report Date'), street: t.col('Street Buy % / Analysts', 'Street Buy %'), msStyle: t.col('MS Style'),
+    aiView: t.col('AI View'), aiValue: t.col('AI Value'),
   };
   if (c.symbol < 0) throw new Error('The "Claude" tab has no Symbol column');
   const tc = TARGET_FIELDS.map(([k, ...names]) => [k, t.col(...names)] as const).filter(([, i]) => i >= 0);
@@ -77,9 +79,9 @@ export async function loadHoldings(sheetId: string, fresh = false): Promise<Hold
     const targets: Targets = {};
     for (const [k, i] of tc) { const v = num(r, i); if (v != null && v > 0) targets[k] = v; }
     const color = str(r, c.color)?.trim().toLowerCase();
-    // A fraction (0.085 = 8.5%), as PortfolioTeam writes it. A cell typed as a plain 8.5 is read as percent.
+    // A fraction (0.085 = 8.5%), as PortTeam writes it. A cell typed as a plain 8.5 is read as percent.
     const team = num(r, c.team);
-    const rating = readRating(num(r, c.stars), str(r, c.moat), str(r, c.unc), str(r, c.msType), date(r, c.msDate), str(r, c.street), str(r, c.msStyle));
+    const rating = readRating(num(r, c.stars), str(r, c.moat), str(r, c.unc), str(r, c.msType), date(r, c.msDate), str(r, c.street), str(r, c.msStyle), str(r, c.aiView), num(r, c.aiValue));
     const thesis: Thesis = {};
     for (const [k, i] of thc) { const v = str(r, i)?.trim(); if (v) thesis[k] = v; }
     out.push({

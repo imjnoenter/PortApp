@@ -1,6 +1,6 @@
 <script lang="ts">
   import { fifoKey } from '../core/fifo.ts';
-  import { baht, date, pct, qty, sign, signedPct, usd } from '../core/format.ts';
+  import { baht, date, numbered, pct, qty, sign, signedPct, usd } from '../core/format.ts';
   import { tradeDate } from '../core/market.ts';
   import { ALL } from '../core/model.ts';
   import { nextTranche, planKey, trancheDollars } from '../core/plan.ts';
@@ -50,6 +50,9 @@
   const pos = $derived(app.model.positions.find(p => p.symbol === sym) ?? null);
   const watch = $derived(app.model.watchlist.find(w => w.symbol === sym) ?? null);
   const info = $derived(pos ?? watch);
+  /** PortTeam's words on the business: what it does, the next target, what would break the case. */
+  const team = $derived(info?.thesis ?? {});
+  const kills = $derived(numbered(team.kill ?? ''));
   const quote = $derived(app.quotes[sym]);
   const price = $derived(pos?.price ?? quote?.price ?? watch?.price ?? null);
   const dayPct = $derived(pos?.dayChangePct ?? quote?.changePct ?? null);
@@ -316,6 +319,21 @@
       </section>
     {/if}
 
+    {#if team.niche || team.milestone || kills.length}
+      <section>
+        <div class="sec-head"><h3>{t('Business and signs to watch')}</h3><span class="muted small">PortTeam</span></div>
+        <dl class="teamnotes">
+          {#if team.niche}<div><dt>{t('Niche')}</dt><dd>{team.niche}</dd></div>{/if}
+          {#if team.milestone}<div><dt>{t('Milestone')}</dt><dd>{team.milestone}</dd></div>{/if}
+          {#if kills.length}
+            <div class="kill"><dt>{t('Kill criteria')}</dt>
+              <dd>{#if kills.length > 1}<ol>{#each kills as k, i (i)}<li>{k}</li>{/each}</ol>{:else}{kills[0]}{/if}</dd>
+            </div>
+          {/if}
+        </dl>
+      </section>
+    {/if}
+
     {#if plan && ladder}
       <section>
         <div class="sec-head">
@@ -493,6 +511,13 @@
   .acts.tight { margin-top: var(--sp-3); }
   tr.next td { font-weight: 600; }
   .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .teamnotes { display: grid; gap: var(--sp-4); margin: 0; }
+  .teamnotes > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 4px var(--sp-4); }
+  .teamnotes dt { font-size: 14px; color: var(--muted); }
+  .teamnotes dd { margin: 0; font-size: 15px; line-height: 1.55; }
+  .teamnotes .kill dt { color: var(--loss); }
+  .teamnotes ol { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; }
+  @media (max-width: 700px) { .teamnotes > div { grid-template-columns: minmax(0, 1fr); } }
   .news { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-5); }
   .news li { display: grid; gap: 6px; padding-left: var(--sp-4); border-left: 2px solid var(--line); }
   .news li:has(.hot) { border-left-color: var(--honey); }

@@ -90,3 +90,17 @@ export function distinctColors(keys: readonly string[]): string[] {
     return c;
   });
 }
+
+/** "(1) One. (2) Two." as its items. Only a run counting up from 1 splits, so other brackets stay in the text. */
+export function numbered(text: string): string[] {
+  const out: string[] = [];
+  let rest = text.trim();
+  if (!rest.startsWith('(1) ')) return rest ? [rest] : [];
+  for (let n = 1; rest; n++) {
+    rest = rest.slice(`(${n}) `.length);
+    const at = rest.indexOf(` (${n + 1}) `);
+    out.push((at < 0 ? rest : rest.slice(0, at)).trim());
+    rest = at < 0 ? '' : rest.slice(at + 1);
+  }
+  return out;
+}

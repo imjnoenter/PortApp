@@ -3,6 +3,7 @@
   import { NEAR_STOP } from '../../core/alerts.ts';
   import { colorFor, compactNum, date, pct, qty, sign, signedPct, usd } from '../../core/format.ts';
   import { parseStyle } from '../../core/style.ts';
+  import { viewTone } from '../../core/valuation.ts';
   import { nextTranche } from '../../core/plan.ts';
   import type { Position, WatchItem } from '../../core/types.ts';
   import { PERIODS } from '../../data/sheets.ts';
@@ -62,6 +63,8 @@
   /** Percent from today's price up (or down) to a target. */
   const upside = (p: Position, k: TargetKey) => { const v = app.targets[p.symbol]?.[k]; return v && p.price ? (v / p.price - 1) * 100 : null; };
 
+  const aiUp = (p: Position) => { const v = app.ratings[p.symbol]?.aiValue; return v && p.price ? (v / p.price - 1) * 100 : null; };
+
   const COLS: Col[] = [
     // While any holding has a pre-market or after-hours price, Price sorts by that move (percent, or
     // dollars for the position with the $ switch): that is the number that is changing. Holdings
@@ -95,7 +98,7 @@
     // Price targets from the sheet (refreshed weekly by hand): the level, and how far it is from today's price.
     ...TARGET_COLS.map(([k, label]): Col => ({ id: 't-' + k, label, val: p => upside(p, k), abs: p => app.targets[p.symbol]?.[k] ?? null,
       cell: p => { const v = app.targets[p.symbol]?.[k]; const u = upside(p, k); return v ? { main: usd(v), sub: u == null ? undefined : signedPct(u, 1), subTone: sign(u) } : dash; } })),
-    // PortfolioTeam's morning columns: Morningstar's rating and the street's buy share (per symbol),
+    // PortTeam's morning columns: Morningstar's rating and the street's buy share (per symbol),
     // and the team's own allocation for this row (a share of this portfolio, so blank in the combined view).
     { id: 'ms-stars', label: 'MS stars', val: p => app.ratings[p.symbol]?.stars ?? null,
       cell: p => { const n = app.ratings[p.symbol]?.stars; return n ? { main: '★'.repeat(n) + '☆'.repeat(5 - n), tone: n >= 4 ? 'gain' : n <= 2 ? 'loss' : 'ink2' } : dash; } },
@@ -108,6 +111,11 @@
     { id: 'street', label: 'Street buy %', val: p => app.ratings[p.symbol]?.buyPct ?? null, abs: p => app.ratings[p.symbol]?.analysts ?? null,
       note: () => basis === 'abs' ? t('analysts') : '',
       cell: p => { const r = app.ratings[p.symbol]; return r?.buyPct == null ? dash : { main: pct(r.buyPct, 0), tone: r.buyPct >= 60 ? 'gain' : r.buyPct < 40 ? 'loss' : '', sub: r.analysts ? `${r.analysts} ${t('analysts')}` : undefined }; } },
+    { id: 'ai-view', label: 'AI view', text: true, val: p => app.ratings[p.symbol]?.aiView ?? null,
+      cell: p => { const v = app.ratings[p.symbol]?.aiView; return v ? { main: t(v), tone: viewTone(v) || 'ink2' } : dash; } },
+    // Like the price targets: sorts by the distance from today's price, or by the level with the $ switch.
+    { id: 'ai-value', label: 'AI value', val: p => aiUp(p), abs: p => app.ratings[p.symbol]?.aiValue ?? null,
+      cell: p => { const v = app.ratings[p.symbol]?.aiValue, u = aiUp(p); return v ? { main: usd(v), sub: u == null ? undefined : signedPct(u, 1), subTone: sign(u) } : dash; } },
     { id: 'team', label: 'Team target', val: p => p.teamTarget == null ? null : p.teamTarget * 100,
       cell: p => p.teamTarget == null ? dash : { main: pct(p.teamTarget * 100, 1), sub: p.target ? `${t('Yours')} ${pct(p.target * 100, 1)}` : undefined } },
     { id: 'cap', label: 'Market cap', val: p => p.marketCap, cell: p => p.marketCap ? { main: compactNum(p.marketCap) } : dash },
@@ -118,7 +126,7 @@
     { id: 'exdiv', label: 'Ex-dividend', text: true, val: p => exDivs.get(p.symbol) ?? null, cell: p => exDivs.has(p.symbol) ? { main: date(exDivs.get(p.symbol)!, true) } : dash },
     text('sector', 'Sector', p => p.sector), text('industry', 'Industry', p => p.industry), text('category', 'Category', p => p.category),
     text('custom', 'Theme', p => p.custom), text('group', 'Risk tier', p => p.myGroup),
-    // PortfolioTeam's thesis columns (Tier / Score per row, the rest per symbol).
+    // PortTeam's thesis columns (Tier / Score per row, the rest per symbol).
     text('tier', 'Tier', p => p.thesis?.tier ?? null), text('score', 'Score', p => p.thesis?.score ?? null),
     text('niche', 'Niche', p => p.thesis?.niche ?? null),
     { ...text('milestone', 'Milestone', p => p.thesis?.milestone ?? null), wide: true },

@@ -8,7 +8,7 @@
   //   5. this symbol against every other holding, on whichever of those measures is picked.
   import { date, pct, sign, signedPct, usd } from '../../core/format.ts';
   import type { Position, Rating } from '../../core/types.ts';
-  import { FAIR_BAND, blendedFair, consensus, spread, verdict } from '../../core/valuation.ts';
+  import { FAIR_BAND, blendedFair, consensus, spread, verdict, viewTone } from '../../core/valuation.ts';
   import Seg from './Seg.svelte';
   import StyleBox from './StyleBox.svelte';
   import { parseStyle } from '../../core/style.ts';
@@ -30,6 +30,9 @@
   const t = app.t;
   const money = $derived(app.money);
   const tg = $derived<TargetSet>(app.targets[sym] ?? {});
+  const rt = $derived<Rating>(app.ratings[sym] ?? {});
+  /** PortTeam's own value: shown beside the others, never blended into the fair value or the gauge. */
+  const ai = $derived(rt.aiValue ?? null);
   const fair = $derived(blendedFair(tg));
   const cons = $derived(consensus(tg));
   const v = $derived(verdict(price, fair?.value));
@@ -70,7 +73,7 @@
     if (hist.length < 2 || !price || !(tg.low || tg.high || cons)) return null;
     const lo = tg.low ?? cons ?? price, hi = tg.high ?? cons ?? price;
     const cost = pos?.avgPrice || null;
-    const all = [...hist.map(p => p.v), lo, hi, ...(tg.top ? [tg.top] : []), ...(fair ? [fair.value] : []), ...(cost ? [cost] : [])];
+    const all = [...hist.map(p => p.v), lo, hi, ...(tg.top ? [tg.top] : []), ...(fair ? [fair.value] : []), ...(ai ? [ai] : []), ...(cost ? [cost] : [])];
     const mn = Math.min(...all), mx = Math.max(...all), pad = (mx - mn) * 0.06 || mx * 0.05;
     const a = mn - pad, b = mx + pad;
     const y = (x: number) => PT + (1 - (x - a) / (b - a)) * (H - PT - PB);
@@ -84,6 +87,7 @@
       ...(tg.low ? [{ k: 'low', name: t('Low'), v: tg.low }] : []),
       ...(tg.top ? [{ k: 'top', name: t('Top analyst'), v: tg.top }] : []),
       ...(fair ? [{ k: 'fair', name: t('Fair value'), v: fair.value }] : []),
+      ...(ai ? [{ k: 'ai', name: t('AI value'), v: ai }] : []),
       { k: 'now', name: t('Now'), v: price },
       ...(cost ? [{ k: 'cost', name: t('Your avg cost'), v: cost }] : []),
     ].map(l => ({ ...l, y: y(l.v) / H * 100, at: y(l.v) / H * 100 })).sort((p, q) => p.y - q.y);
@@ -99,14 +103,14 @@
     return {
       line, area: `${line}L${X0} ${H - PB}L0 ${H - PB}Z`,
       fan: `M${X0} ${yp}L${X1} ${y(hi)}L${X1} ${y(lo)}Z`,
-      yp, ycost: cost ? y(cost) : null, yc: cons ? y(cons) : null, yt: tg.top ? y(tg.top) : null, yf: fair ? y(fair.value) : null,
+      yp, ycost: cost ? y(cost) : null, yc: cons ? y(cons) : null, yt: tg.top ? y(tg.top) : null, yf: fair ? y(fair.value) : null, ya: ai ? y(ai) : null,
       labels, start: hist[0].d,
     };
   });
   const monthYear = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 
   // ── 3. Every estimate on one scale ──
-  interface Lane { key: string; label: string; lo: number; hi?: number; mid?: number; tone: 'analyst' | 'fair' | 'mine' | 'market' }
+  interface Lane { key: string; label: string; lo: number; hi?: number; mid?: number; tone: 'analyst' | 'fair' | 'ai' | 'mine' | 'market' }
   const lanes = $derived.by<Lane[]>(() => {
     const out: Lane[] = [];
     if (tg.low && tg.high) out.push({ key: 'range', label: t('Analyst range'), lo: tg.low, hi: tg.high, mid: cons ?? undefined, tone: 'analyst' });
@@ -115,6 +119,7 @@
     if (tg.top) out.push({ key: 'top', label: t('Top analyst'), lo: tg.top, tone: 'analyst' });
     if (tg.ms) out.push({ key: 'ms', label: t('Morningstar fair value'), lo: tg.ms, tone: 'fair' });
     if (tg.lynch) out.push({ key: 'lynch', label: t('Peter Lynch value'), lo: tg.lynch, tone: 'fair' });
+    if (ai) out.push({ key: 'ai', label: t('AI value'), lo: ai, tone: 'ai' });
     if (wk) out.push({ key: 'wk', label: t('52-week range'), lo: wk.lo, hi: wk.hi, tone: 'market' });
     if (pos?.avgPrice) out.push({ key: 'cost', label: t('Your average cost'), lo: pos.avgPrice, tone: 'mine' });
     const ent = entries.filter(x => x > 0);
@@ -140,7 +145,6 @@
   };
 
   // ── 4. Morningstar and the street ──
-  const rt = $derived<Rating>(app.ratings[sym] ?? {});
   /** What Morningstar's stars mean: where the price sits against its fair value, given the uncertainty. */
   const STAR_WORD: Record<number, string> = { 5: 'Well below fair value', 4: 'Below fair value', 3: 'Near fair value', 2: 'Above fair value', 1: 'Well above fair value' };
   const MOATS = ['None', 'Narrow', 'Wide'];
@@ -195,7 +199,7 @@
     if (rankEl && row) rankEl.scrollTop = row.offsetTop - rankEl.clientHeight / 2 + row.clientHeight / 2;
   });
 
-  const any = $derived(!!(cons || tg.top || tg.ms || tg.lynch) || hasMs || hasStreet);
+  const any = $derived(!!(cons || tg.top || tg.ms || tg.lynch) || hasMs || hasStreet || ai || rt.aiView);
 </script>
 
 {#if !any}
@@ -256,6 +260,15 @@
           {/if}
         {/if}
       </dl>
+    </section>
+  {/if}
+
+  <!-- PortTeam's stance and value: a second pair of eyes, kept apart from the verdict above. -->
+  {#if rt.aiView || ai}
+    <section class="aiview" use:tip={t('From PortTeam’s own analysis of the stock. It is not part of the fair value or the gauge.')}>
+      <h4>{t('AI view')}</h4>
+      {#if rt.aiView}<span class="stance {viewTone(rt.aiView)}">{t(rt.aiView)}</span>{/if}
+      {#if ai}<span class="aival"><span class="muted">{t('AI value')}</span> <strong>{usd(ai)}</strong>{#if price}{' '}<span class={sign(up(ai))}>{signedPct(up(ai), 1)}</span>{/if}</span>{/if}
     </section>
   {/if}
 
@@ -339,6 +352,7 @@
           {#if cone.yf != null}<line x1="0" x2={X1} y1={cone.yf} y2={cone.yf} class="fairline" />{/if}
           <line x1="0" x2={X1} y1={cone.yp} y2={cone.yp} class="nowline-h" />
           {#if cone.ycost != null}<line x1="0" x2={X1} y1={cone.ycost} y2={cone.ycost} class="costline" />{/if}
+          {#if cone.ya != null}<line x1={X0} x2={X1} y1={cone.yp} y2={cone.ya} class="ailine" />{/if}
           {#if cone.yt != null}<line x1={X0} x2={X1} y1={cone.yp} y2={cone.yt} class="topline" />{/if}
           {#if cone.yc != null}<line x1={X0} x2={X1} y1={cone.yp} y2={cone.yc} class="consline" />{/if}
           <line x1={X0} x2={X0} y1="0" y2={H} class="today" />
@@ -362,6 +376,7 @@
         {#if cons}<span><i class="k cons"></i>{t('Consensus')}</span>{/if}
         {#if tg.top}<span><i class="k top"></i>{t('Top analyst')}</span>{/if}
         {#if fair}<span><i class="k fair"></i>{t('Fair value')}</span>{/if}
+        {#if ai}<span><i class="k ai"></i>{t('AI value')}</span>{/if}
         <span><i class="k now"></i>{t('Now')}</span>
         {#if pos?.avgPrice}<span><i class="k cost"></i>{t('Your avg cost')}</span>{/if}
       </div>
@@ -424,7 +439,7 @@
   {/if}
 
   <p class="source small muted">
-    {t('Analyst targets and the Peter Lynch value come from your sheet, refreshed about weekly. Morningstar’s rating and Wall Street’s buy share are filled in each morning by PortfolioTeam. Fair value is the median of the views present, and the fair band is ±10% of it.')}
+    {t('Analyst targets and the Peter Lynch value come from your sheet, refreshed about weekly. Morningstar’s rating and Wall Street’s buy share are filled in each morning by PortTeam. Fair value is the median of the views present, and the fair band is ±10% of it.')}
     {#if onEditFair}<button class="linkish" onclick={onEditFair}>{tg.ms ? t('Change Morningstar fair value') : t('Set Morningstar fair value')}</button>{/if}
   </p>
 {/if}
@@ -461,6 +476,20 @@
   dd.sub { font: 400 13px/1.4 var(--font); letter-spacing: 0; color: var(--ink-2); margin-top: 4px; }
   dd.sub.gain { color: var(--gain); } dd.sub.loss { color: var(--loss); }
   dd .small { font: 500 13px var(--font); letter-spacing: 0; }
+
+  /* ── PortTeam's view. Its colour sits between the accent and the loss red, used by nothing else here. ── */
+  .aiview, .cone, .legend, .lanes { --ai: color-mix(in oklab, var(--accent) 50%, var(--loss)); }
+  .aiview { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); padding: var(--sp-4) var(--sp-5); border-radius: var(--radius); border: 1px solid var(--line); }
+  .aiview h4 { font: 650 17px/1.2 var(--font-display); letter-spacing: -0.01em; }
+  .stance { padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 650; background: var(--wash); color: var(--ink-2); }
+  .stance.gain { background: var(--gain); color: var(--card); }
+  .stance.loss { background: var(--loss); color: var(--card); }
+  .aival { font-size: 14px; font-variant-numeric: lining-nums tabular-nums; }
+  .aival strong { font-size: 18px; font-weight: 650; }
+  .ailine { stroke: var(--ai); stroke-width: 2; stroke-dasharray: 2 4; }
+  .tick.ai { background: var(--ai); } .lab.ai b { color: var(--ai); }
+  .k.ai { border-color: var(--ai); border-top-style: dotted; }
+  .ai .dot { background: var(--ai); }
 
   /* ── Morningstar and the street ── */
   .ratings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }

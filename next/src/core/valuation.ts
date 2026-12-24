@@ -32,6 +32,10 @@ export function blendedFair(t: TargetSet | undefined): { value: number; from: ('
   return value == null ? null : { value, from: have.map(p => p[0]) };
 }
 
+/** How PortTeam's stance reads: for the stock, against it, or neither. */
+export const viewTone = (view: string | null | undefined): 'gain' | 'loss' | '' =>
+  /^(long|buy)\b/i.test(view?.trim() ?? '') ? 'gain' : /^(avoid|short|sell)\b/i.test(view?.trim() ?? '') ? 'loss' : '';
+
 export type Band = 'under' | 'fair' | 'over';
 /** Within this much of fair value either way reads as fairly valued. */
 export const FAIR_BAND = 0.1;

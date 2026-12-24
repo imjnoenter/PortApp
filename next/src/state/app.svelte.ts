@@ -114,7 +114,7 @@ class AppState {
   returns = $state.raw<Returns>({});
   /** Price targets per symbol, from the holdings sheet. Kept apart from rows so a pinned row can't drop them. */
   targets = $state.raw<Record<string, Targets>>({});
-  /** Morningstar's rating and the street's buy share per symbol (PortfolioTeam's morning columns). */
+  /** Morningstar's rating and the street's buy share per symbol (PortTeam's morning columns). */
   ratings = $state.raw<Record<string, Rating>>({});
   calendar = $state.raw<CalEvent[]>([]);
   news = $state.raw<NewsItem[]>([]);

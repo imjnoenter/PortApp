@@ -1,4 +1,4 @@
-// Morningstar's investment style box: three sizes down, three styles across. PortfolioTeam writes
+// Morningstar's investment style box: three sizes down, three styles across. PortTeam writes
 // each stock's box into the sheet's "MS Style" column as text, e.g. "Mid Growth".
 
 export const SIZES = ['Large', 'Mid', 'Small'] as const;

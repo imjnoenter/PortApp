@@ -55,7 +55,7 @@
   // so it stops there under the pointer instead of running on while the number stays put.
   const lock = (sym: string) => { rows = rows.map(r => r.symbol === sym ? { ...r, locked: !r.locked } : r); };
 
-  // PortfolioTeam's suggestions. Taking one on a locked row unlocks it first: asking for the team's
+  // PortTeam's suggestions. Taking one on a locked row unlocks it first: asking for the team's
   // number is a deliberate act on that row, and watched stocks start locked.
   const teamRows = $derived(rows.filter(r => r.team != null));
   const teamTotal = $derived(teamRows.reduce((s, r) => s + r.team!, 0));
@@ -183,7 +183,7 @@
         <button class="n" onclick={() => sortBy('now')}>{t('Now')}</button>
         <button onclick={() => sortBy('target')}>{t('Target')}</button>
         <span class="n">%</span>
-        <span class="n" title={t('PortfolioTeam’s suggested target. Click one to use it.')}>{t('Team')}</span>
+        <span class="n" title={t('PortTeam’s suggested target. Click one to use it.')}>{t('Team')}</span>
         <button class="n" onclick={() => sortBy('drift')}>{t('Gap')}</button>
         <span class="n dollars">$</span><span></span>
       </div>
