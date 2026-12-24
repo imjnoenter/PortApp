@@ -6,7 +6,7 @@ import { DEFAULT_PORT, fifoBasis } from './fifo.ts';
 import type { FifoResult } from './fifo.ts';
 import type { HoldingRow, Model, PortfolioRow, Position, Quotes, Thesis, WatchItem } from './types.ts';
 
-const THESIS_SYMBOL_KEYS = ['niche', 'milestone', 'kill'] as const;
+const THESIS_SYMBOL_KEYS = ['niche', 'milestone', 'kill', 'why'] as const;
 
 export const CAP_PORT = 'Trade';
 export const ETF_PORT = 'ETF';

@@ -55,7 +55,7 @@ export function readRating(stars: number | null, moat: string | null, unc: strin
 
 /** PortTeam's thesis columns on the Claude tab (written through the `updateTags` action). */
 const THESIS_FIELDS: [keyof Thesis, string][] = [
-  ['tier', 'Tier'], ['score', 'Score'], ['niche', 'Niche'], ['milestone', 'Milestone'], ['kill', 'Kill Criteria'],
+  ['tier', 'Tier'], ['score', 'Score'], ['niche', 'Niche'], ['milestone', 'Milestone'], ['kill', 'Kill Criteria'], ['why', 'Thesis'],
 ];
 
 export async function loadHoldings(sheetId: string, fresh = false): Promise<HoldingRow[]> {

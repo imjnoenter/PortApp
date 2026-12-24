@@ -106,12 +106,12 @@
     ? `Holds ${qty(pos.qty)} shares at an average cost of ${usd(pos.avgPrice)}. Price now ${usd(pos.price)}. Unrealized ${usd(pos.pnl)} (${signedPct(pos.pnlPct)}). Weight ${pct(pos.weightPct, 1)} of the portfolio${pos.target ? `, target ${pct(pos.target * 100, 1)}` : ''}. Sector: ${pos.sector || 'unknown'}.${plan?.sl ? ` Stop loss at ${usd(plan.sl)}.` : ''}${plan?.note ? ` Their own note: ${plan.note}` : ''}`
     : `Does not hold it; it is on the watchlist. Price now ${usd(price)}.`);
 
-  // ── Thesis: why it is held, in the holder's own words. Kept as the plan's note. ──
+  // ── Note: the holder's own words. Kept as the plan's note. (The thesis above it is PortTeam's.) ──
   let writing = $state(false);
-  let thesis = $state('');
-  const startThesis = () => { thesis = plan?.note ?? ''; writing = true; };
-  function saveThesis() {
-    app.savePlan(home, sym, { ...(plan ?? { sl: null, note: '', tranches: [], trims: [] }), note: thesis.trim().slice(0, 600) }, null);
+  let note = $state('');
+  const startNote = () => { note = plan?.note ?? ''; writing = true; };
+  function saveNote() {
+    app.savePlan(home, sym, { ...(plan ?? { sl: null, note: '', tranches: [], trims: [] }), note: note.trim().slice(0, 600) }, null);
     writing = false;
   }
   const focusEnd = (el: HTMLTextAreaElement) => { el.focus(); el.setSelectionRange(el.value.length, el.value.length); };
@@ -284,21 +284,10 @@
       </dl>
     {/if}
 
-    {#if app.canWrite || plan?.note}
+    {#if team.why}
       <section>
-        <div class="sec-head"><h3>{t('Thesis')}</h3>{#if app.ports.length > 1}<span class="muted small">{home}</span>{/if}</div>
-        {#if writing}
-          <textarea class="input" rows="4" maxlength="600" bind:value={thesis} use:focusEnd aria-label={t('Thesis')}
-            onkeydown={e => { if (e.key === 'Escape') { e.stopPropagation(); writing = false; } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveThesis(); }}></textarea>
-          <div class="acts tight">
-            <button class="btn primary" onclick={saveThesis}>{t('Save')}</button>
-            <button class="btn" onclick={() => writing = false}>{t('Cancel')}</button>
-          </div>
-        {:else if plan?.note}
-          {#if app.canWrite}<button class="thesis" title={t('Click to edit')} onclick={startThesis}>{plan.note}</button>{:else}<p class="thesis">{plan.note}</p>{/if}
-        {:else}
-          <button class="btn" onclick={startThesis}>{t('Write down why you hold it')}</button>
-        {/if}
+        <div class="sec-head"><h3>{t('Thesis')}</h3><span class="muted small">PortTeam</span></div>
+        <p class="prose">{team.why}</p>
       </section>
     {/if}
 
@@ -314,6 +303,24 @@
             </div>
           {/if}
         </dl>
+      </section>
+    {/if}
+
+    {#if app.canWrite || plan?.note}
+      <section>
+        <div class="sec-head"><h3>{t('Note')}</h3>{#if app.ports.length > 1}<span class="muted small">{home}</span>{/if}</div>
+        {#if writing}
+          <textarea class="input" rows="4" maxlength="600" bind:value={note} use:focusEnd aria-label={t('Note')}
+            onkeydown={e => { if (e.key === 'Escape') { e.stopPropagation(); writing = false; } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveNote(); }}></textarea>
+          <div class="acts tight">
+            <button class="btn primary" onclick={saveNote}>{t('Save')}</button>
+            <button class="btn" onclick={() => writing = false}>{t('Cancel')}</button>
+          </div>
+        {:else if plan?.note}
+          {#if app.canWrite}<button class="prose" title={t('Click to edit')} onclick={startNote}>{plan.note}</button>{:else}<p class="prose">{plan.note}</p>{/if}
+        {:else}
+          <button class="btn" onclick={startNote}>{t('Write a note')}</button>
+        {/if}
       </section>
     {/if}
 
@@ -462,8 +469,8 @@
   .strack span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
   .acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
   .acts .btn { padding: 9px 18px; font-size: 14px; }
-  .thesis { display: block; width: 100%; margin: 0; padding: var(--sp-4); border-radius: var(--radius-sm); background: var(--sunk); text-align: left; font-size: 15px; line-height: 1.55; white-space: pre-wrap; }
-  button.thesis:hover { background: var(--wash); }
+  .prose { display: block; width: 100%; margin: 0; padding: var(--sp-4); border-radius: var(--radius-sm); background: var(--sunk); text-align: left; font-size: 15px; line-height: 1.55; white-space: pre-wrap; }
+  button.prose:hover { background: var(--wash); }
   textarea { resize: vertical; font: inherit; line-height: 1.5; }
   .acts.tight { margin-top: var(--sp-3); }
   tr.next td { font-weight: 600; }

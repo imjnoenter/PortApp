@@ -65,7 +65,7 @@ export interface Rating {
   aiValue?: number;        // PortTeam's base-case value per share, dollars
 }
 
-export interface Thesis { tier?: string; score?: string; niche?: string; milestone?: string; kill?: string }
+export interface Thesis { tier?: string; score?: string; niche?: string; milestone?: string; kill?: string; why?: string }
 
 /** One row of the `Portfolios` registry sheet. */
 export interface PortfolioRow {

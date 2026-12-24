@@ -139,7 +139,7 @@ export const TH: Record<string, string> = {
   'in all': 'รวมทั้งหมด', 'invested': 'ลงทุน', 'after withholding': 'หลังหักภาษี',
   'of holdings': 'ของหุ้นที่ถือ', 'Income next 12 mo': 'ปันผล 12 เดือนข้างหน้า', 'Yield': 'อัตราปันผล', 'on cost': 'เทียบทุน', 'No dividend payers': 'ไม่มีหุ้นปันผล',
   'A year of dividends at the last 12 months’ rate on the shares held now, after withholding': 'ปันผลหนึ่งปีตามอัตรา 12 เดือนล่าสุด คิดจากหุ้นที่ถืออยู่ตอนนี้ หลังหักภาษี', 'By portfolio': 'แยกตามพอร์ต', 'Stocks in each portfolio; cash is shared': 'มูลค่าหุ้นในแต่ละพอร์ต เงินสดใช้ร่วมกัน', 'Open this portfolio': 'เปิดพอร์ตนี้',
-  'Rename this tab': 'เปลี่ยนชื่อแท็บนี้', 'Reset to default': 'คืนค่าเริ่มต้น', 'Delete this tab': 'ลบแท็บนี้', 'Thesis': 'เหตุผลที่ถือ', 'Click to edit': 'คลิกเพื่อแก้ไข', 'Write down why you hold it': 'เขียนเหตุผลที่ถือหุ้นนี้',
+  'Rename this tab': 'เปลี่ยนชื่อแท็บนี้', 'Reset to default': 'คืนค่าเริ่มต้น', 'Delete this tab': 'ลบแท็บนี้', 'Thesis': 'เหตุผลที่ถือ', 'Click to edit': 'คลิกเพื่อแก้ไข', 'Write a note': 'เขียนบันทึก',
   'Calendar': 'ปฏิทิน', 'ahead': 'ที่จะถึง', 'Earlier month': 'เดือนก่อนหน้า', 'Later month': 'เดือนถัดไป', 'Back to this month': 'กลับมาเดือนนี้', 'Nothing this month.': 'เดือนนี้ไม่มีรายการ',
   'Mon': 'จ', 'Tue': 'อ', 'Wed': 'พ', 'Thu': 'พฤ', 'Fri': 'ศ', 'Sat': 'ส', 'Sun': 'อา',
   'Account details': 'รายละเอียดบัญชี', 'Edit this account…': 'แก้ไขบัญชีนี้…', 'Forget this account on this device': 'ลบบัญชีนี้ออกจากเครื่องนี้', 'Press again to forget it': 'กดอีกครั้งเพื่อลบ',
