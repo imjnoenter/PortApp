@@ -9,15 +9,15 @@
 
   const t = app.t;
   const close = () => { app.dialog = null; };
-  // The sheet's own schema, in its priority order. A value outside it (an older label) is kept as an extra choice.
-  const CATEGORIES = ['Wait for sell', 'Mega-Cap', 'Growth', 'Value', 'Large-Cap', 'Mid-Cap', 'Small-Cap'];
-  const RISK_TIERS = ['Low', 'Medium', 'High', 'No-Profit'];
+  // Every choice comes from the names in use on the sheet, so regrouping there needs no change here.
   const row = untrack(() => app.rawRows.find(r => r.symbol === symbol && r.portfolio === portfolio));
   const used = (pick: (r: (typeof app.rawRows)[number]) => string | null) => [...new Set(app.rawRows.map(pick).filter((x): x is string => !!x))].sort();
   const customs = used(r => r.custom);
-  const withOwn = (list: string[], v: string | null | undefined) => v && !list.includes(v) ? [...list, v] : list;
-  const categories = withOwn(CATEGORIES, row?.category);
-  const tiers = withOwn(RISK_TIERS, row?.myGroup);
+  const categories = used(r => r.category);
+  // Risk reads low to high rather than A to Z; any other name follows.
+  const RISK = ['Low', 'Medium', 'High'];
+  const rank = (x: string) => (RISK.indexOf(x) + 1) || RISK.length + 1;
+  const tiers = used(r => r.myGroup).sort((a, b) => rank(a) - rank(b));
 
   let category = $state(row?.category ?? '');
   let custom = $state(row?.custom ?? '');
