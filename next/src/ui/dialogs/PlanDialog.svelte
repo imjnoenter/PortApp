@@ -1,9 +1,9 @@
 <script lang="ts">
   // A plan for one holding: a target, a stop, a ladder of buys and up to three sales.
   //
-  // Each buy and each sale can be sized two ways, and typing in one box fills in the other:
+  // Each buy and each sale can be sized more than one way, and typing in one box fills in the others:
   // in shares, or as a percentage of the target (how full the position is after a buy; how much of
-  // the target a sale lets go). The sheet stores the percentage. Under every row is what it comes
+  // the target a sale lets go). A buy can also be sized in dollars. The sheet stores the percentage. Under every row is what it comes
   // to in dollars. In the workspace the chart and the target bar beside the form follow along.
   import { getContext, untrack } from 'svelte';
   import { pct, qty as fmtQty, sign, signedPct, usd } from '../../core/format.ts';
@@ -25,16 +25,16 @@
   const saved = untrack(() => app.plans[planKey(portfolio, symbol)]);
   const row = untrack(() => app.rawRows.find(r => r.symbol === symbol && r.portfolio === portfolio));
 
-  /** A row's size is whichever box was typed in last; the other box is worked out from it. */
-  interface EntryRow { price: string; shares: string; cum: string; by: 'shares' | 'cum' }
+  /** A row's size is whichever box was typed in last; the others are worked out from it. */
+  interface EntryRow { price: string; shares: string; usd: string; cum: string; by: 'shares' | 'usd' | 'cum' }
   interface TrimRow { price: string; shares: string; pct: string; by: 'shares' | 'pct' }
 
   let targetText = $state(row?.target ? numText(row.target * 100, 4) : '');
   let slText = $state(numText(saved?.sl));
   let note = $state(saved?.note ?? '');
   let entries = $state<EntryRow[]>((saved?.tranches ?? []).map(x => x.cumPct > 0 || !(x.dollar && x.price)
-    ? { price: numText(x.price), shares: '', cum: x.cumPct ? numText(x.cumPct, 4) : '', by: 'cum' }
-    : { price: numText(x.price), shares: numText(x.dollar / x.price, 4), cum: '', by: 'shares' }));
+    ? { price: numText(x.price), shares: '', usd: '', cum: x.cumPct ? numText(x.cumPct, 4) : '', by: 'cum' }
+    : { price: numText(x.price), shares: numText(x.dollar / x.price, 4), usd: '', cum: '', by: 'shares' }));
   let trims = $state<TrimRow[]>((saved?.trims ?? []).map(x => ({ price: numText(x.price), shares: '', pct: numText(x.pct, 4), by: 'pct' })));
 
   const m = $derived(app.portModel(portfolio));
@@ -77,6 +77,10 @@
       if (e.by === 'shares') {
         shares = orNull(e.shares) ?? 0;
         dollars = at ? shares * at : 0;
+        cum = td > 0 && dollars > 0 ? from + dollars / td * 100 : 0;
+      } else if (e.by === 'usd') {
+        dollars = orNull(e.usd) ?? 0;
+        shares = at ? dollars / at : 0;
         cum = td > 0 && dollars > 0 ? from + dollars / td * 100 : 0;
       } else {
         cum = orNull(e.cum) ?? 0;
@@ -187,15 +191,16 @@
       <h3>{t('Entries')}</h3>
       {#if entries.length}
         <div class="rows">
-          <div class="heads small muted"><span>{t('Buy at')}</span><span>{t('Shares')}</span><span>{t('% of target after')}</span><span></span></div>
           {#each entries as e, i (i)}
             {@const b = buys[i]}
-            <div class="line">
-              <input class="input" inputmode="decimal" bind:value={e.price} onchange={sortEntries} placeholder="0.00" aria-label="{t('Buy at')} {i + 1}" />
-              <input class="input" class:derived={e.by !== 'shares'} inputmode="decimal" placeholder="0" aria-label="{t('Shares')} {i + 1}"
-                value={e.by === 'shares' ? e.shares : b.shares ? numText(b.shares, 4) : ''} oninput={ev => { e.shares = ev.currentTarget.value; e.by = 'shares'; }} />
-              <input class="input" class:derived={e.by !== 'cum'} inputmode="decimal" placeholder={td > 0 ? '0' : '—'} disabled={!(td > 0)} aria-label="{t('% of target after')} {i + 1}"
-                value={e.by === 'cum' ? e.cum : b.cum ? numText(b.cum, 2) : ''} oninput={ev => { e.cum = ev.currentTarget.value; e.by = 'cum'; }} />
+            <div class="line buy">
+              <label class="field"><span>{t('Buy at')}</span><input class="input" inputmode="decimal" bind:value={e.price} onchange={sortEntries} placeholder="0.00" aria-label="{t('Buy at')} {i + 1}" /></label>
+              <label class="field"><span>{t('Shares')}</span><input class="input" class:derived={e.by !== 'shares'} inputmode="decimal" placeholder="0" aria-label="{t('Shares')} {i + 1}"
+                value={e.by === 'shares' ? e.shares : b.shares ? numText(b.shares, 4) : ''} oninput={ev => { e.shares = ev.currentTarget.value; e.by = 'shares'; }} /></label>
+              <label class="field"><span>{t('$ Amount')}</span><input class="input" class:derived={e.by !== 'usd'} inputmode="decimal" placeholder="0.00" aria-label="{t('$ Amount')} {i + 1}"
+                value={e.by === 'usd' ? e.usd : b.dollars ? numText(b.dollars, 2) : ''} oninput={ev => { e.usd = ev.currentTarget.value; e.by = 'usd'; }} /></label>
+              <label class="field"><span>{t('% of target after')}</span><input class="input" class:derived={e.by !== 'cum'} inputmode="decimal" placeholder={td > 0 ? '0' : '—'} disabled={!(td > 0)} aria-label="{t('% of target after')} {i + 1}"
+                value={e.by === 'cum' ? e.cum : b.cum ? numText(b.cum, 2) : ''} oninput={ev => { e.cum = ev.currentTarget.value; e.by = 'cum'; }} /></label>
               {@render remove(() => entries.splice(i, 1))}
               <p class="read small">
                 {#if b.at && b.shares > 0}
@@ -209,7 +214,7 @@
           {/each}
         </div>
       {/if}
-      {#if entries.length < MAX_TRANCHES}<button type="button" class="btn" onclick={() => entries.push({ price: '', shares: '', cum: '', by: td > 0 ? 'cum' : 'shares' })}>{t('Add an entry')}</button>{/if}
+      {#if entries.length < MAX_TRANCHES}<button type="button" class="btn" onclick={() => entries.push({ price: '', shares: '', usd: '', cum: '', by: td > 0 ? 'cum' : 'shares' })}>{t('Add an entry')}</button>{/if}
     </section>
 
     <section>
@@ -258,6 +263,11 @@
   section { display: grid; gap: var(--sp-3); justify-items: start; }
   .rows { width: 100%; display: grid; gap: var(--sp-3); }
   .heads, .line { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 34px; gap: 6px 8px; align-items: center; }
+  /* A buy is two boxes by two: price and shares over dollars and percentage, the cross beside the first pair. */
+  .line.buy { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 34px; gap: 8px; }
+  .line.buy:not(:first-child) { padding-top: var(--sp-3); border-top: 1px solid var(--line); }
+  .line.buy .field { min-width: 0; }
+  .line.buy > :global(.icon-btn) { grid-column: 3; grid-row: 1; align-self: end; margin-bottom: 4px; }
   .line .input { min-width: 0; padding-inline: 10px; }
   /* The box that was worked out, not typed, is quieter: type in it and it becomes the one that counts. */
   .line .input.derived { color: var(--ink-2); background: var(--sunk); }
