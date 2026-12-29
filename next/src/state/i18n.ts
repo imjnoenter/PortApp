@@ -78,7 +78,7 @@ export const TH: Record<string, string> = {
   'Highest first': 'มากไปน้อย', 'Highest first. Press again for lowest first.': 'มากไปน้อย กดอีกครั้งเพื่อเรียงน้อยไปมาก',
   'Lowest first. Press again for highest first.': 'น้อยไปมาก กดอีกครั้งเพื่อเรียงมากไปน้อย', 'highest first': 'มากไปน้อย', 'lowest first': 'น้อยไปมาก', 'Target, % of': 'เป้าหมาย (% ของ)', 'Stop loss price': 'ราคาตัดขาดทุน', 'Stop loss': 'ตัดขาดทุน', 'None': 'ไม่มี',
   'Target value': 'มูลค่าเป้าหมาย', 'Held now': 'ถืออยู่ตอนนี้', 'of target': 'ของเป้าหมาย', 'Price now': 'ราคาตอนนี้',
-  'Entries': 'ไม้ซื้อ', 'Buy at': 'ซื้อที่', 'vs Target': 'เทียบเป้าหมาย', 'of the portfolio': 'ของพอร์ต', 'Value now': 'มูลค่าตอนนี้', 'Loss': 'ขาดทุน', '$ Amount': 'จำนวนเงิน ($)', 'Buys': 'ซื้อ', 'Remove': 'นำออก',
+  'Entries': 'ไม้ซื้อ', 'Buy at': 'ซื้อที่', 'vs Target': 'เทียบเป้าหมาย', 'Show': 'แสดง', 'more': 'เพิ่มเติม', 'of the portfolio': 'ของพอร์ต', 'Value now': 'มูลค่าตอนนี้', 'Loss': 'ขาดทุน', '$ Amount': 'จำนวนเงิน ($)', 'Buys': 'ซื้อ', 'Remove': 'นำออก',
   'Add an entry': 'เพิ่มไม้ซื้อ', 'Sell at': 'ขายที่', 'Sells': 'ขาย',
   'Add a sale': 'เพิ่มจุดขาย', 'The target must be between 0 and 100%.': 'เป้าหมายต้องอยู่ระหว่าง 0 ถึง 100%',
   'Step': 'ขั้น', 'From now': 'ห่างจากตอนนี้', 'Size': 'ขนาด', 'next': 'ถัดไป',

@@ -11,6 +11,7 @@
   import { app } from '../../state/app.svelte.ts';
   import type { DialogState } from '../../state/app.svelte.ts';
   import Logo from '../parts/Logo.svelte';
+  import PortAllocation from '../parts/PortAllocation.svelte';
   import PriceChart from '../parts/PriceChart.svelte';
   import Seg from '../parts/Seg.svelte';
   import { WORKSPACE, Workspace, planLevels } from '../workspace.svelte.ts';
@@ -60,12 +61,12 @@
   // ── The target bar, and where the trade being typed would leave it ──
   // A buy or a sale swaps shares for cash inside the same portfolio, so the target's dollars stay
   // put and only the position's side of the bar moves.
+  // A trade is valued at today's price. A plan is valued the way its percentages are: each buy
+  // at the dollars it spends, each sale at the share of the target it lets go.
+  const then = $derived(tab === 'trade' ? (ws.newQty != null && price ? ws.newQty * price : null) : tab === 'plan' ? ws.planValue : null);
   const fill = $derived.by(() => {
     if (!(td > 0)) return null;
     const value = pos?.currentValue ?? 0, now = value / td * 100;
-    // A trade is valued at today's price. A plan is valued the way its percentages are: each buy
-    // at the dollars it spends, each sale at the share of the target it lets go.
-    const then = tab === 'trade' ? (ws.newQty != null && price ? ws.newQty * price : null) : tab === 'plan' ? ws.planValue : null;
     const after = then == null || Math.abs(then - value) < 0.005 ? null : then / td * 100;
     const scale = Math.max(100, now, after ?? 0);
     return { value, now, then, after, scale, weight: m.investable ? (then ?? value) / m.investable * 100 : 0 };
@@ -125,6 +126,7 @@
         {#if next}
           <p class="small ink2">{t('Next planned buy')}: {t('Buy')} {next.index + 1} {t('at')} {usd(next.tranche.price)}{#if next.dollars > 0}, {usd(next.dollars)}{/if}{#if price && next.tranche.price}, {pct((1 - next.tranche.price / price) * 100, 1)} {t('below now')}{/if}.</p>
         {/if}
+        <PortAllocation model={m} symbol={sym} portfolio={ws.portfolio} {then} />
         {#if trades.length}
           <!-- Open on every tab: the earlier trades are what the next move is weighed against. -->
           <details open>

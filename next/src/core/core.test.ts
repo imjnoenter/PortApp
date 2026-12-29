@@ -794,3 +794,15 @@ test('numbered: splits a counted list and leaves other brackets alone', async ()
   assert.deepEqual(numbered('Margin (14 weeks) falls'), ['Margin (14 weeks) falls']);
   assert.deepEqual(numbered(''), []);
 });
+
+test('portfolio allocation: a trade swaps cash for shares, and a buy past the cash brings in the rest', async () => {
+  const { allocationAfter } = await import('./portalloc.ts');
+  const held = [{ symbol: 'A', currentValue: 50 }, { symbol: 'B', currentValue: 30 }];
+  const of = (r: ReturnType<typeof allocationAfter>) => r.rows.map(x => [x.symbol, Math.round(x.now), Math.round(x.after)]);
+  assert.deepEqual(of(allocationAfter(held, 20, 'B', null)), [['A', 50, 50], ['B', 30, 30]]);
+  const buy = allocationAfter(held, 20, 'B', 45);
+  assert.deepEqual(of(buy), [['A', 50, 50], ['B', 30, 45]]); assert.equal(buy.cash, 5); assert.equal(Math.round(buy.cashAfter), 5);
+  assert.deepEqual(of(allocationAfter(held, 20, 'A', 0)), [['B', 30, 30], ['A', 50, 0]]);       // sold out: the row stays, at zero
+  const big = allocationAfter(held, 20, 'C', 120);                                              // 100 more than the cash
+  assert.deepEqual(of(big), [['C', 0, 60], ['A', 50, 25], ['B', 30, 15]]); assert.equal(big.cash, 0);
+});
