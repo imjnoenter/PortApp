@@ -132,7 +132,8 @@
     { ...text('milestone', 'Milestone', p => p.thesis?.milestone ?? null), wide: true },
     { ...text('kill', 'Kill criteria', p => p.thesis?.kill ?? null), wide: true },
     // The next two draw a bar in the table (see the markup); `cell` is their text form, for the picture.
-    { id: 'alloc', label: 'Allocation', val: p => alloc(p).filled, abs: p => { const a = alloc(p); return a.want == null ? null : a.gap; },
+    { id: 'share', label: 'Allocation', val: p => p.weightPct, cell: p => ({ main: pct(p.weightPct, 1) }) },
+    { id: 'alloc', label: 'vs Target', val: p => alloc(p).filled, abs: p => { const a = alloc(p); return a.want == null ? null : a.gap; },
       cell: p => { const a = alloc(p); return a.want == null ? { main: pct(a.now, 1) } : { main: `${pct(a.now, 1)} / ${pct(a.target!, 1)}`, sub: `${money.signed(a.gap)} (${a.filled!.toFixed(0)}%)` }; } },
     { id: 'range', label: '52-week range', val: p => rangePos(p),
       cell: p => rangePos(p) == null ? dash : { main: signedPct((p.price / p.high52! - 1) * 100, 1), sub: `${usd(p.low52)} to ${usd(p.high52)}` } },
@@ -147,9 +148,32 @@
     const want = p.target * m.investable, gap = want - p.currentValue, target = p.target * 100;
     return { now, target, want, gap, filled: want > 0 ? p.currentValue / want * 100 : 0, state: Math.abs(now - target) <= 0.5 ? 'ok' : now > target ? 'over' : 'under' };
   }
+  /**
+   * The Allocation bar. Every row is drawn to one scale, the largest holding's, so lengths compare
+   * down the column. The solid part always ends at today's value: a profit is the last stretch of
+   * it, and a loss is what is missing between there and what was paid.
+   */
+  const shareMax = $derived(Math.max(1e-9, ...m.positions.map(p => Math.max(p.currentValue, p.costBasis))));
+  const shareBar = (p: Position) => ({
+    kept: Math.min(p.currentValue, p.costBasis) / shareMax * 100,
+    moved: Math.abs(p.currentValue - p.costBasis) / shareMax * 100,
+    up: p.currentValue >= p.costBasis,
+    // In points of the whole portfolio, so cost and this add up to the share in front of the bar.
+    points: m.totalCurrent ? (p.currentValue - p.costBasis) / m.totalCurrent * 100 : 0,
+  });
+  const points = (n: number) => (n >= 0 ? '+' : '−') + Math.abs(n).toFixed(1);
+  const shareTip = (p: Position) => {
+    const s = shareBar(p);
+    return [
+      `${p.symbol}: ${pct(p.weightPct, 1)} ${t('of the portfolio')}`,
+      `${t('Cost')} ${money(p.costBasis)} (${share(p.costBasis)})`,
+      `${s.up ? t('Profit') : t('Loss')} ${money.signed(p.pnl)} (${points(s.points)}%), ${signedPct(p.pnlPct)} ${t('on cost')}`,
+      `${t('Value now')} ${money(p.currentValue)} (${share(p.currentValue)})`,
+    ].join('\n');
+  };
   const byId = new Map(COLS.map(c => [c.id, c]));
   const TABS = {
-    holdings: ['price', 'day', 'qty', 'avg', 'cost', 'value', 'unrealized', 'alloc', 'range'],
+    holdings: ['price', 'day', 'qty', 'avg', 'cost', 'value', 'unrealized', 'share', 'range'],
     performance: ['price', 'day', 'rYTD', 'r1M', 'r3M', 'r1Y', 'r3Y', 'r5Y', 'total', 'cap', 'volume'],
     targets: ['price', 'day', 'ms-stars', 't-ms', 'ms-moat', 'ms-style', 'street', 't-median', 't-avg', 't-low', 't-high', 't-top', 't-lynch', 'range'],
   };
@@ -173,8 +197,10 @@
   // A column added to a built-in tab's default later still shows up for someone who had edited that
   // tab: `seen` is the default as it was at the last save, and anything new to it is appended.
   let fixedCols = $state<Record<Fixed, string[]>>(untrack(() => Object.fromEntries(FIXED.map(([id]) => {
-    const mine = known(saved.fixed?.[id]);
+    let mine = known(saved.fixed?.[id]);
     if (!mine) return [id, [...TABS[id]]];
+    // Holdings showed the target bar before it had the Allocation bar, which now takes its place.
+    if (id === 'holdings' && !saved.fixedSeen?.[id]?.includes('share')) mine = mine.map(c => c === 'alloc' ? 'share' : c);
     const seen: string[] = Array.isArray(saved.fixedSeen?.[id]) ? saved.fixedSeen[id] : mine;
     return [id, [...mine, ...TABS[id].filter(c => !seen.includes(c) && !mine.includes(c))]];
   })) as Record<Fixed, string[]>));
@@ -406,7 +432,7 @@
             <tr>
               <th class="sortable" aria-sort={aria('symbol')}><button onclick={() => sortBy(null)}>{t('Symbol')}{#if sortKey === 'symbol'}<span aria-hidden="true">{' '}{dir === 1 ? '↑' : '↓'}</span>{/if}</button></th>
               {#each cols as c (c.id)}
-                <th class="sortable" class:n={!c.text && c.id !== 'range' && c.id !== 'alloc'} class:mine={true} class:lifting={drag?.on && drag.id === c.id}
+                <th class="sortable" class:n={!c.text && c.id !== 'range' && c.id !== 'alloc' && c.id !== 'share'} class:mine={true} class:lifting={drag?.on && drag.id === c.id}
                   class:before={drag?.on && drag.over === c.id && !drag.after && drag.id !== c.id} class:after={drag?.on && drag.over === c.id && drag.after && drag.id !== c.id}
                   data-col={c.id} aria-sort={aria(c.id)} onpointerdown={e => dragStart(e, c.id)}>
                   <button onclick={() => sortBy(c)}>{t(c.label)}{#if sortKey === c.id}<span aria-hidden="true">{' '}{dir === 1 ? '↑' : '↓'}{c.note ? (c.note() ? ` ${c.note()}${basis === 'abs' ? ' $' : ' %'}` : '') : c.abs ? (basis === 'abs' ? ' $' : ' %') : ''}</span>{/if}</button>
@@ -440,6 +466,14 @@
                         </div>
                       {:else}<span class="muted">—</span>{/if}
                     </td>
+                  {:else if c.id === 'share'}
+                    {@const s = shareBar(p)}
+                    <td>
+                      <div class="share" use:tip={shareTip(p)}>
+                        <span class="pc">{pct(p.weightPct, 1)}</span>
+                        <span class="sbar"><span class="paid" style:width="{s.kept}%"><i>{share(p.costBasis)?.replace('%', '')}</i></span><span class={s.up ? 'up' : 'down'} style:width="{s.moved}%"><i>{points(s.points)}</i></span></span>
+                      </div>
+                    </td>
                   {:else if c.id === 'alloc'}
                     {@const a = alloc(p)}
                     <td>
@@ -468,7 +502,7 @@
             {#if whole}
               <tr>
                 <td>{m.limit ? t('Room to buy') : t('Cash')}</td>
-                {#each cols as c (c.id)}<td class="n">{c.id === 'value' ? money(m.cash) : (c.id === 'weight' || c.id === 'alloc') && m.totalCurrent ? pct(m.cash / m.totalCurrent * 100, 1) : ''}{#if c.id === 'value' && m.totalCurrent}<span class="sub">{pct(m.cash / m.totalCurrent * 100, 1)}</span>{/if}</td>{/each}
+                {#each cols as c (c.id)}<td class:n={c.id !== 'share'}>{c.id === 'value' ? money(m.cash) : (c.id === 'weight' || c.id === 'alloc' || c.id === 'share') && m.totalCurrent ? pct(m.cash / m.totalCurrent * 100, 1) : ''}{#if c.id === 'value' && m.totalCurrent}<span class="sub">{pct(m.cash / m.totalCurrent * 100, 1)}</span>{/if}</td>{/each}
               </tr>
             {/if}
             <tr>
@@ -568,6 +602,19 @@
   .sym .pill { margin-left: 4px; font-size: 10px; padding: 1px 5px; }
   .pill.near { background: color-mix(in oklab, var(--honey) 16%, transparent); color: var(--honey); }
   /* Two cells that draw a bar with their numbers under it. */
+  .share { display: grid; grid-template-columns: 38px minmax(120px, 1fr); gap: 8px; align-items: center; }
+  .share .pc { font-size: 13px; font-weight: 600; }
+  /* No track behind it: these are lengths to compare with each other, not a gauge to fill. */
+  .sbar { display: flex; height: 18px; }
+  /* A number that does not fit its stretch wraps to a second line, which is cut off: it shows whole or not at all. */
+  .sbar span { display: flex; flex-wrap: wrap; min-width: 0; height: 18px; overflow: hidden; }
+  .sbar span::before { content: ''; width: 0; height: 18px; }
+  .sbar i { padding: 0 5px; font-style: normal; font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+  .sbar .paid { background: color-mix(in oklab, var(--ink-2) 26%, var(--card)); border-radius: 2px 0 0 2px; }
+  .sbar .up, .sbar .down { color: var(--card); border-radius: 0 2px 2px 0; }
+  .sbar .up i, .sbar .down i { padding: 0 2px; margin: 0 auto; }
+  .sbar .up { background: var(--gain); }
+  .sbar .down { background: var(--loss); }
   .range, .alloc { display: grid; gap: 2px; min-width: 128px; font-size: 11px; font-variant-numeric: tabular-nums; }
   .alloc { min-width: 146px; }
   .alloc .pair { font-size: 13px; font-weight: 600; }
